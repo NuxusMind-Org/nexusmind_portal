@@ -916,5 +916,17 @@ export interface FileUploadResponse {
 
 export type FileUploadResponseDto = FileUploadResponse
 
+// Image Controller DTOs (/images/*)
+export type ImageOwnerType = 'NEWS' | 'ARTICLE' | 'BLOG' | 'JOURNAL' | 'GALLERY'
+
+export interface ImageResponseDto {
+  id: number
+  ownerType: ImageOwnerType
+  ownerId: number
+  url: string
+  sortOrder: number
+  createdAt: string
+}
+
 
 

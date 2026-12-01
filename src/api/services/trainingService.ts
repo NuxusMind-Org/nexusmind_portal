@@ -1,21 +1,36 @@
 import api from '../axios'
 import { API_ENDPOINTS } from '../endpoints'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 import type { TrainingRequest, TrainingResponse, TrainingTypeCountResponse, Page } from '../../types/portalDtos'
+
+function normalizeTraining(item: TrainingResponse): TrainingResponse {
+  if (!item) return item
+  return {
+    ...item,
+    imageUrl: resolveMediaUrl(item.imageUrl) || undefined,
+  }
+}
 
 export const trainingService = {
   searchTrainings: async (params?: { type?: string; search?: string; page?: number; size?: number }): Promise<Page<TrainingResponse>> => {
     const response = await api.get<Page<TrainingResponse>>(API_ENDPOINTS.TRAININGS.BASE, { params })
+    if (response.data && Array.isArray(response.data.content)) {
+      return {
+        ...response.data,
+        content: response.data.content.map(normalizeTraining),
+      }
+    }
     return response.data
   },
 
   createTraining: async (data: TrainingRequest): Promise<TrainingResponse> => {
     const response = await api.post<TrainingResponse>(API_ENDPOINTS.TRAININGS.BASE, data)
-    return response.data
+    return normalizeTraining(response.data)
   },
 
   updateTraining: async (id: number | string, data: TrainingRequest): Promise<TrainingResponse> => {
     const response = await api.put<TrainingResponse>(API_ENDPOINTS.TRAININGS.BY_ID(id), data)
-    return response.data
+    return normalizeTraining(response.data)
   },
 
   deleteTraining: async (id: number | string): Promise<void> => {
@@ -49,6 +64,6 @@ export const trainingService = {
     const response = await api.get<TrainingResponse[]>(API_ENDPOINTS.TRAININGS.CALENDAR, {
       params: { year, month },
     })
-    return Array.isArray(response.data) ? response.data : []
+    return Array.isArray(response.data) ? response.data.map(normalizeTraining) : []
   },
 }

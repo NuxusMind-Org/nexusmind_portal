@@ -1,4 +1,6 @@
 export { ImageUploadInput } from './ImageUploadInput'
 export type { ImageUploadInputProps } from './ImageUploadInput'
+export { MultiImageUploadInput } from './MultiImageUploadInput'
+export type { MultiImageUploadInputProps } from './MultiImageUploadInput'
 export { MultilingualContentInput } from './MultilingualContentInput'
 export type { MultilingualContentInputProps } from './MultilingualContentInput'

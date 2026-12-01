@@ -18,8 +18,9 @@ import {
   CheckCircle2
 } from 'lucide-react'
 import { contentService } from '../../../../api/services/contentService'
-import type { XeberResponseDto, XeberRequestDto, TitleDto } from '../../../../types/portalDtos'
-import { ImageUploadInput, MultilingualContentInput } from '../../../../components/forms'
+import { imageService, MAX_CONTENT_IMAGES } from '../../../../api/services/imageService'
+import type { XeberResponseDto, XeberRequestDto, TitleDto, ImageResponseDto } from '../../../../types/portalDtos'
+import { MultiImageUploadInput, MultilingualContentInput } from '../../../../components/forms'
 import {
   getLocalizedTitle,
   createEmptyTitleDto,
@@ -28,6 +29,7 @@ import {
   isTitleValid,
   type MultilingualContent
 } from '../../../../utils/multilingual'
+import { resolveMediaUrl } from '../../../../utils/mediaUrl'
 
 const getXeberStatusLabel = (status?: string) => {
   switch (status) {
@@ -49,6 +51,7 @@ export default function XeberManagement() {
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [viewMode, setViewMode] = useState<'table' | 'feed'>('feed')
+  const [brokenImageIds, setBrokenImageIds] = useState<Record<number, boolean>>({})
 
   // Modal States
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -63,6 +66,11 @@ export default function XeberManagement() {
   const [introText, setIntroText] = useState<TitleDto>(createEmptyTitleDto())
   const [category, setCategory] = useState('')
   const [imageUrl, setImageUrl] = useState('')
+  const [existingImages, setExistingImages] = useState<ImageResponseDto[]>([])
+  const [deletedImageIds, setDeletedImageIds] = useState<number[]>([])
+  const [pendingFiles, setPendingFiles] = useState<File[]>([])
+  const [isLoadingImages, setIsLoadingImages] = useState(false)
+  const [imageSyncError, setImageSyncError] = useState<string | null>(null)
   const [quote, setQuote] = useState('')
   const [quoteAuthor, setQuoteAuthor] = useState('')
   const [readTimeMinutes, setReadTimeMinutes] = useState(5)
@@ -90,6 +98,7 @@ export default function XeberManagement() {
         const data = await contentService.getAllXeber()
         setItems(Array.isArray(data) ? data : (data as any)?.content || [])
       }
+      setBrokenImageIds({})
     } catch (err) {
       console.error('Failed to fetch news', err)
       setError('Xəbərləri yükləmək mümkün olmadı.')
@@ -110,6 +119,11 @@ export default function XeberManagement() {
     setIntroText(createEmptyTitleDto())
     setCategory('Ümumi')
     setImageUrl('')
+    setExistingImages([])
+    setDeletedImageIds([])
+    setPendingFiles([])
+    setIsLoadingImages(false)
+    setImageSyncError(null)
     setQuote('')
     setQuoteAuthor('')
     setReadTimeMinutes(5)
@@ -139,6 +153,16 @@ export default function XeberManagement() {
     setIntroText(normalizeTitleDto(item.introText))
     setCategory(item.category || 'Ümumi')
     setImageUrl(item.imageUrl || '')
+    setExistingImages([])
+    setDeletedImageIds([])
+    setPendingFiles([])
+    setImageSyncError(null)
+    setIsLoadingImages(true)
+    imageService
+      .getImages('NEWS', item.id)
+      .then((imgs) => setExistingImages(imgs))
+      .catch((err) => console.error('Failed to fetch news images', err))
+      .finally(() => setIsLoadingImages(false))
     setQuote(item.quote || '')
     setQuoteAuthor(item.quoteAuthor || '')
     setReadTimeMinutes(item.readTimeMinutes || 5)
@@ -213,12 +237,45 @@ export default function XeberManagement() {
       metaKeywords: parsedKeywords.length > 0 ? parsedKeywords : undefined,
     }
 
+    setImageSyncError(null)
     try {
+      let savedItem: XeberResponseDto
       if (editingItem) {
-        await contentService.updateXeber(editingItem.id, payload)
+        savedItem = await contentService.updateXeber(editingItem.id, payload)
       } else {
-        await contentService.createXeber(payload)
+        savedItem = await contentService.createXeber(payload)
       }
+
+      const ownerId = savedItem?.id ?? editingItem?.id
+      if (ownerId && (deletedImageIds.length > 0 || pendingFiles.length > 0)) {
+        try {
+          const syncedImages = await imageService.syncOwnerImages({
+            ownerType: 'NEWS',
+            ownerId,
+            deletedImageIds,
+            pendingFiles,
+          })
+          const primaryImageUrl = syncedImages[0]?.url
+          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+            await contentService
+              .updateXeber(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .catch(() => null)
+          }
+        } catch (imgErr) {
+          console.error('Failed to sync news images', imgErr)
+          setEditingItem(savedItem)
+          setImageSyncError(
+            'Xəbər yadda saxlandı, lakin şəkillər sinxronlaşdırılarkən xəta baş verdi. Yenidən "Yadda Saxla" düyməsini klikləyərək təkrar cəhd edə bilərsiniz.'
+          )
+          imageService
+            .getImages('NEWS', ownerId)
+            .then((imgs) => setExistingImages(imgs))
+            .catch(() => null)
+          fetchItems()
+          return
+        }
+      }
+
       setIsModalOpen(false)
       fetchItems()
     } catch (err) {
@@ -361,7 +418,7 @@ export default function XeberManagement() {
         /* LIVE NEWS FEED VIEW */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredItems.map((item) => {
-            const displayImg = item.imageUrl || ''
+            const displayImg = resolveMediaUrl(item.imageUrl)
             return (
               <div
                 key={item.id}
@@ -369,11 +426,14 @@ export default function XeberManagement() {
               >
                 {/* Hero / Cover Image */}
                 <div className="h-48 bg-[#10111a] relative overflow-hidden flex items-center justify-center">
-                  {displayImg ? (
+                  {displayImg && !brokenImageIds[item.id] ? (
                     <img
                       src={displayImg}
                       alt={getLocalizedTitle(item.title)}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      onError={() =>
+                        setBrokenImageIds((prev) => ({ ...prev, [item.id]: true }))
+                      }
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-2 text-slate-600">
@@ -561,10 +621,10 @@ export default function XeberManagement() {
             {/* Modal Body */}
             <div className="p-6 overflow-y-auto space-y-6">
               {/* Cover Image */}
-              {viewingItem.imageUrl && (
+              {resolveMediaUrl(viewingItem.imageUrl) && (
                 <div className="w-full h-72 rounded-xl overflow-hidden bg-[#0d0e17] border border-[#222437]">
                   <img
-                    src={viewingItem.imageUrl}
+                    src={resolveMediaUrl(viewingItem.imageUrl)}
                     alt={getLocalizedTitle(viewingItem.title)}
                     className="w-full h-full object-cover"
                   />
@@ -739,14 +799,30 @@ export default function XeberManagement() {
                 </div>
               </div>
 
-              <ImageUploadInput
-                label="Xəbər Şəkli"
-                value={imageUrl}
-                onChange={setImageUrl}
-                folder="news"
+              <MultiImageUploadInput
+                label="Xəbər Şəkilləri"
+                ownerType="NEWS"
+                existingImages={existingImages}
+                deletedImageIds={deletedImageIds}
+                onMarkDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+                onUndoDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => prev.filter((item) => item !== id))
+                }
+                pendingFiles={pendingFiles}
+                onPendingFilesChange={setPendingFiles}
+                isLoadingExisting={isLoadingImages}
+                maxImages={MAX_CONTENT_IMAGES}
                 accentColor="violet"
-                placeholder="https://... və ya xəbər şəkli yükləyin"
+                disabled={isSaving}
+                helperText="Hər xəbər üçün maksimum 5 şəkil yükləyə bilərsiniz. İlk şəkil əsas üz qabığı kimi istifadə olunur."
               />
+              {imageSyncError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+                  {imageSyncError}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-slate-200 flex items-center gap-1.5">

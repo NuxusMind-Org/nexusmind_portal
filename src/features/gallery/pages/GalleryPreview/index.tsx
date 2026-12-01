@@ -11,8 +11,11 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { contentService } from '../../../../api/services/contentService'
-import type { GalleryItemResponse } from '../../../../types/portalDtos'
+import { imageService } from '../../../../api/services/imageService'
+import type { GalleryItemResponse, ImageResponseDto } from '../../../../types/portalDtos'
+import { ContentImageGallery } from '../../../../components/shared'
 import { getLocalizedTitle } from '../../../../utils/multilingual'
+import { resolveMediaUrl } from '../../../../utils/mediaUrl'
 
 const getCategoryLabel = (cat?: string) => {
   switch (cat) {
@@ -31,6 +34,7 @@ export default function GalleryPreview() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [item, setItem] = useState<GalleryItemResponse | null>(null)
+  const [images, setImages] = useState<ImageResponseDto[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -46,10 +50,14 @@ export default function GalleryPreview() {
       setIsLoading(true)
       setError(null)
       try {
-        const items = await contentService.getGalleryItems()
+        const [items, fetchedImages] = await Promise.all([
+          contentService.getGalleryItems(),
+          imageService.getImages('GALLERY', id).catch(() => []),
+        ])
         const found = items.find((i) => String(i.id) === String(id))
         if (found) {
           setItem(found)
+          setImages(fetchedImages)
         } else {
           setError('Qalereya resursu tapılmadı.')
         }
@@ -65,7 +73,9 @@ export default function GalleryPreview() {
   }, [id])
 
   const handleCopyLink = () => {
-    const url = item?.mediaUrl || item?.imageUrl || window.location.href
+    const url =
+      resolveMediaUrl(item?.mediaUrl || item?.imageUrl || images[0]?.url || item?.thumbnailUrl) ||
+      window.location.href
     navigator.clipboard.writeText(url)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
@@ -100,7 +110,9 @@ export default function GalleryPreview() {
   }
 
   const isVideo = item.mediaType === 'VIDEO'
-  const mediaUrl = item.mediaUrl || item.imageUrl
+  const mediaUrl = resolveMediaUrl(item.mediaUrl || item.imageUrl || images[0]?.url)
+  const resolvedThumbnailUrl = resolveMediaUrl(item.thumbnailUrl)
+  const videoPoster = resolveMediaUrl(images[0]?.url || item.thumbnailUrl) || undefined
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
@@ -147,28 +159,28 @@ export default function GalleryPreview() {
       {/* Main Preview Container */}
       <div className="bg-[#141521] border border-[#222437] rounded-3xl overflow-hidden shadow-2xl space-y-6">
         {/* Media Stage */}
-        <div className="bg-[#090a10] min-h-[400px] flex items-center justify-center p-6 border-b border-[#222437]">
-          {isVideo && mediaUrl ? (
+        {isVideo && mediaUrl ? (
+          <div className="bg-[#090a10] min-h-[400px] flex items-center justify-center p-6 border-b border-[#222437]">
             <video
               src={mediaUrl}
-              poster={item.thumbnailUrl}
+              poster={videoPoster}
               controls
               autoPlay
               className="max-w-full max-h-[70vh] rounded-2xl shadow-2xl"
             />
-          ) : mediaUrl ? (
-            <img
-              src={mediaUrl}
-              alt={getLocalizedTitle(item.title) || 'Tam ölçülü media'}
-              className="max-w-full max-h-[70vh] object-contain rounded-2xl shadow-2xl"
-            />
-          ) : (
-            <div className="p-16 text-center text-slate-600 space-y-2">
-              <ImageIcon className="w-16 h-16 mx-auto" />
-              <p className="text-sm font-semibold">Media mənbəyi mövcud deyil</p>
-            </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <ContentImageGallery
+            images={images}
+            fallbackUrl={mediaUrl || resolvedThumbnailUrl}
+            title={getLocalizedTitle(item.title) || 'Tam ölçülü media'}
+            accentColor="emerald"
+            variant="contain"
+            emptyIcon={<ImageIcon className="w-16 h-16" />}
+            emptyLabel="Media mənbəyi mövcud deyil"
+            className="border-b border-[#222437] pb-4"
+          />
+        )}
 
         {/* Details & Metadata */}
         <div className="p-6 sm:p-10 space-y-6">
@@ -191,10 +203,10 @@ export default function GalleryPreview() {
               <span className="text-slate-400 font-semibold">Media Faylı URL-i:</span>
               <p className="text-emerald-400 font-mono break-all">{mediaUrl || '—'}</p>
             </div>
-            {item.thumbnailUrl && (
+            {resolvedThumbnailUrl && (
               <div className="p-4 bg-[#1b1c2b] rounded-xl border border-[#2e3146] space-y-1">
                 <span className="text-slate-400 font-semibold">Önizləmə Şəkli URL-i:</span>
-                <p className="text-slate-300 font-mono break-all">{item.thumbnailUrl}</p>
+                <p className="text-slate-300 font-mono break-all">{resolvedThumbnailUrl}</p>
               </div>
             )}
           </div>

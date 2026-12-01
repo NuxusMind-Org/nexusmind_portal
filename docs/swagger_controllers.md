@@ -37,7 +37,8 @@ This document provides a comprehensive and up-to-date technical reference of all
 | **Chat & Webhook (`/chat/*`, `/api/webhooks/*`)** | No Access | No Access | View Messages | View Messages | LiveKit Webhook Handler |
 | **Notifications (`/api/notifications/*`)** | Full Access (Send Email, View Templates) | Full Access (Send Email, View Templates) | Send Email, View Templates | View Templates | No Access |
 | **Search (`/search/*`)** | Full Search (Journal, Doctors, Content) | Full Search (Journal, Doctors, Content) | Full Search | Full Search | Search Doctors & Content |
-| **File Upload (`/upload`)** | Full Access (Upload Images/Assets) | Full Access (Upload Images/Assets) | Full Access | Full Access | No Access |
+| **File Upload (`/upload`)** | Full Access (Generic Single-File Upload, e.g. Trainings) | Full Access (Generic Single-File Upload, e.g. Trainings) | Full Access | Full Access | No Access |
+| **Content Images (`/images/*`)** | Full CRUD (News, Articles, Blogs, Gallery — up to 5 images/item) | Full CRUD (News, Articles, Blogs, Gallery — up to 5 images/item) | Read-Only | Read Content Images, Own Journal Images | Read-Only |
 
 ---
 
@@ -317,7 +318,7 @@ Used by NexusMind super administrators to manage all platform doctors and patien
 
 ### 2.14. File Upload Controller (`file-upload-controller`)
 
-Handles multipart binary file uploads, downloads, and asset storage across content domains (News, Articles, Blogs, Gallery, etc.).
+Handles generic multipart single-file uploads, downloads, and asset storage (e.g., Trainings and general assets). For News, Articles, Blogs, Journals, and Gallery images, use the dedicated **Image Controller** (`2.17. /images/*`).
 
 | Method | Endpoint | Operation ID | Parameters / Headers | Request Body | Response Schema | Scope |
 |---|---|---|---|---|---|---|
@@ -343,6 +344,18 @@ Handles multipart binary file uploads, downloads, and asset storage across conte
 | `GET` | `/search/journal` | `searchJournal` | Query: `q` (string, required)<br>Query: `page` (int32, default: `0`)<br>Query: `size` (int32, default: `10`) | `JournalEntryResponse[]` | Web / Patient |
 | `GET` | `/search/doctors` | `searchDoctors` | Query: `q` (string, required)<br>Query: `lang` (string, default: `az`) | `DoctorSearchResult[]` | Both (Portal & Web) |
 | `GET` | `/search/content` | `searchContent` | Query: `q` (string, required)<br>Query: `lang` (string, default: `az`)<br>Query: `page` (int32, default: `0`)<br>Query: `size` (int32, default: `10`) | `ContentSearchResult[]` | Both (Portal & Web) |
+
+---
+
+### 2.17. Image Controller (`image-controller`)
+
+Dedicated owner-scoped multi-image CRUD controller for **News (`NEWS`)**, **Articles (`ARTICLE`)**, **Blogs (`BLOG`)**, **Journal (`JOURNAL`)**, and **Gallery (`GALLERY`)**. Supports uploading and managing up to **5 images per content item**. All endpoints require Bearer JWT authentication.
+
+| Method | Endpoint | Operation ID | Parameters / Headers | Request Body | Response Schema | Scope |
+|---|---|---|---|---|---|---|
+| `GET` | `/images/{ownerType}/{ownerId}` | `getImages` | Path: `ownerType` (`NEWS` \| `ARTICLE` \| `BLOG` \| `JOURNAL` \| `GALLERY`, required)<br>Path: `ownerId` (int64, required) | - | `ImageResponseDto[]` | Both (Portal & Web) |
+| `POST` | `/images/{ownerType}/{ownerId}` | `uploadImages` | Path: `ownerType` (`NEWS` \| `ARTICLE` \| `BLOG` \| `JOURNAL` \| `GALLERY`, required)<br>Path: `ownerId` (int64, required) | `multipart/form-data`:<br>`files` (`File[]`, required — up to 5 images per owner) | `ImageResponseDto[]` | Both (Portal & Web) |
+| `DELETE` | `/images/{imageId}` | `deleteImage` | Path: `imageId` (int64, required) | - | `200 OK` | Portal / Owner |
 
 ---
 
@@ -1092,6 +1105,23 @@ export interface ContentSearchResult {
   type: string
   id: number
   title: string
+}
+```
+
+---
+
+### 3.12. Image Controller DTOs (`/images/*`)
+
+```typescript
+export type ImageOwnerType = 'NEWS' | 'ARTICLE' | 'BLOG' | 'JOURNAL' | 'GALLERY'
+
+export interface ImageResponseDto {
+  id: number
+  ownerType: ImageOwnerType
+  ownerId: number
+  url: string
+  sortOrder: number
+  createdAt: string // ISO-8601 date-time
 }
 ```
 

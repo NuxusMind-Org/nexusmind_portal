@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import dayjs from 'dayjs'
 import { trainingService } from '../../../../api/services/trainingService'
+import { resolveMediaUrl } from '../../../../utils/mediaUrl'
 import type {
   TrainingRequest,
   TrainingResponse,
@@ -463,9 +464,9 @@ export default function TrainingsManagement() {
               className="bg-[#141521] border border-[#222437] rounded-2xl overflow-hidden flex flex-col justify-between hover:border-violet-500/40 transition-all"
             >
               <div>
-                {item.imageUrl && (
+                {resolveMediaUrl(item.imageUrl) && (
                   <div className="h-40 bg-[#10111a] overflow-hidden relative">
-                    <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
+                    <img src={resolveMediaUrl(item.imageUrl)} alt={item.title} className="w-full h-full object-cover" />
                     {item.live && (
                       <span className="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center gap-1">
                         <Radio className="w-3 h-3" />

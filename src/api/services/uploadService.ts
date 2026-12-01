@@ -1,6 +1,7 @@
 import api from '../axios'
 import { API_ENDPOINTS } from '../endpoints'
 import type { FileUploadResponse } from '../../types/portalDtos'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 
 export const uploadService = {
   /**
@@ -16,12 +17,18 @@ export const uploadService = {
     const response = await api.post<string | FileUploadResponse>(API_ENDPOINTS.UPLOAD.BASE, formData, {
       params: folder ? { folder } : undefined,
     })
-    
-    // Normalize response: if backend returns a direct URL string, wrap it
+
+    // Normalize response: if backend returns a direct URL/filename string, wrap and resolve it
     if (typeof response.data === 'string') {
-      return { imageUrl: response.data }
+      return { imageUrl: resolveMediaUrl(response.data) }
     }
-    return response.data || { imageUrl: '' }
+    if (response.data) {
+      return {
+        ...response.data,
+        imageUrl: resolveMediaUrl(response.data.imageUrl),
+      }
+    }
+    return { imageUrl: '' }
   },
 
   /**

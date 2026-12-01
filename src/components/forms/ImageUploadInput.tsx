@@ -10,6 +10,7 @@ import {
   CheckCircle2
 } from 'lucide-react'
 import { uploadService } from '../../api/services/uploadService'
+import { resolveMediaUrl } from '../../utils/mediaUrl'
 
 export interface ImageUploadInputProps {
   value: string
@@ -95,6 +96,7 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
   }
 
   const styles = getAccentStyles()
+  const resolvedValue = resolveMediaUrl(value)
 
   const handleFile = async (file: File) => {
     setErrorMessage(null)
@@ -221,9 +223,9 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
         <div className="relative p-4 bg-[#171827] border border-[#2e3146] rounded-2xl flex items-center gap-4 group transition-all">
           {/* Thumbnail / Icon */}
           <div className="w-20 h-20 rounded-xl bg-[#0e0f19] border border-[#26283b] flex items-center justify-center overflow-hidden shrink-0 relative">
-            {!previewError ? (
+            {resolvedValue && !previewError ? (
               <img
-                src={value}
+                src={resolvedValue}
                 alt="Yüklənmiş şəkil önizləməsi"
                 className="w-full h-full object-cover"
                 onError={() => setPreviewError(true)}
@@ -245,7 +247,7 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
               <span className="text-sm font-bold text-white truncate">Şəkil əlavə edildi</span>
             </div>
             <p className="text-xs text-slate-400 font-mono truncate max-w-full">
-              {value}
+              {resolvedValue || value}
             </p>
             <div className="flex items-center gap-4 mt-2">
               <button
@@ -258,7 +260,7 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
                 <span>Faylı dəyişdir</span>
               </button>
               <a
-                href={value}
+                href={resolvedValue || value}
                 target="_blank"
                 rel="noreferrer"
                 className="text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-1.5"

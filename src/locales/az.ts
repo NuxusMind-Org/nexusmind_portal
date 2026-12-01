@@ -155,14 +155,20 @@ export const az = {
     assetTitlePlaceholder: 'Resurs başlığı...',
 
     // Media upload labels
-    newsImageLabel: 'Xəbər Şəkli',
+    newsImageLabel: 'Xəbər Şəkilləri',
     newsImagePlaceholder: 'https://... və ya xəbər üz qabığı yükləyin',
-    articleImageLabel: 'Məqalə Üz Qabığı',
+    articleImageLabel: 'Məqalə Şəkilləri',
     articleImagePlaceholder: 'https://... və ya məqalə üz qabığı yükləyin',
-    blogImageLabel: 'Bloq Üz Qabığı',
+    blogImageLabel: 'Bloq Şəkilləri',
     blogImagePlaceholder: 'https://... və ya bloq üz qabığı yükləyin',
-    galleryImageLabel: 'Qalereya Media Faylı',
+    galleryImageLabel: 'Qalereya Şəkilləri',
     galleryImagePlaceholder: 'https://... və ya media faylı yükləyin',
+    videoUrlLabel: 'Video URL',
+    videoUrlPlaceholder: 'https://... video faylının birbaşa linki',
+    maxImagesHelper: 'Maksimum 5 şəkil yükləyə bilərsiniz. İlk şəkil əsas üz qabığı kimi istifadə olunur.',
+    imageSyncFailed: 'Məzmun yadda saxlandı, lakin şəkillər sinxronlaşdırılarkən xəta baş verdi. Yenidən yadda saxlayaraq təkrar cəhd edə bilərsiniz.',
+    galleryImageRequired: 'Zəhmət olmasa ən azı 1 şəkil seçin.',
+    galleryVideoRequired: 'Zəhmət olmasa video URL daxil edin.',
 
     // SEO
     seoTitle: 'SEO və Metaməlumatlar',

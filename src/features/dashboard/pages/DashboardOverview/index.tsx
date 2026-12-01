@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useUserStore } from '../../../../store/userStore'
 import { contentService } from '../../../../api/services/contentService'
+import { imageService, MAX_CONTENT_IMAGES } from '../../../../api/services/imageService'
 import type {
   XeberResponseDto,
   XeberRequestDto,
@@ -12,6 +13,8 @@ import type {
   BlogRequest,
   GalleryItemResponse,
   GalleryItemRequest,
+  ImageOwnerType,
+  ImageResponseDto,
 } from '../../../../types/portalDtos'
 import { 
   ArrowRight,
@@ -28,7 +31,7 @@ import {
   Globe,
   Code
 } from 'lucide-react'
-import { ImageUploadInput, MultilingualContentInput } from '../../../../components/forms'
+import { MultiImageUploadInput, MultilingualContentInput } from '../../../../components/forms'
 import { 
   createEmptyTitleDto, 
   createEmptyMultilingualContent, 
@@ -37,6 +40,7 @@ import {
   isTitleValid 
 } from '../../../../utils/multilingual'
 import type { TitleDto, MultilingualContent } from '../../../../utils/multilingual'
+import { resolveMediaUrl } from '../../../../utils/mediaUrl'
 
 export default function DashboardOverview() {
   const profile = useUserStore((state) => state.profile)
@@ -69,6 +73,11 @@ export default function DashboardOverview() {
   const [formAuthor, setFormAuthor] = useState('')
   const [formQuote, setFormQuote] = useState('')
   const [formImageUrl, setFormImageUrl] = useState('')
+  const [existingImages, setExistingImages] = useState<ImageResponseDto[]>([])
+  const [deletedImageIds, setDeletedImageIds] = useState<number[]>([])
+  const [pendingFiles, setPendingFiles] = useState<File[]>([])
+  const [isLoadingImages, setIsLoadingImages] = useState(false)
+  const [imageSyncError, setImageSyncError] = useState<string | null>(null)
   const [formStatus, setFormStatus] = useState<'DRAFT' | 'PUBLISHED' | 'ARCHIVED'>('PUBLISHED')
   const [formReadTime, setFormReadTime] = useState(5)
   const [formMediaType, setFormMediaType] = useState<'IMAGE' | 'VIDEO'>('IMAGE')
@@ -122,9 +131,31 @@ export default function DashboardOverview() {
     fetchContentData()
   }, [profile?.role, navigate])
 
+  const resetImageState = () => {
+    setExistingImages([])
+    setDeletedImageIds([])
+    setPendingFiles([])
+    setIsLoadingImages(false)
+    setImageSyncError(null)
+  }
+
+  const loadOwnerImages = (ownerType: ImageOwnerType, ownerId: number | string) => {
+    setExistingImages([])
+    setDeletedImageIds([])
+    setPendingFiles([])
+    setImageSyncError(null)
+    setIsLoadingImages(true)
+    imageService
+      .getImages(ownerType, ownerId)
+      .then((imgs) => setExistingImages(imgs))
+      .catch((err) => console.error(`Failed to fetch ${ownerType} images`, err))
+      .finally(() => setIsLoadingImages(false))
+  }
+
   // Open Create Modals
   const handleOpenCreateXeber = () => {
     setEditingItem(null)
+    resetImageState()
     setFormTitle('')
     setMultilingualTitle(createEmptyTitleDto())
     setMultilingualContent(createEmptyMultilingualContent())
@@ -146,6 +177,7 @@ export default function DashboardOverview() {
 
   const handleOpenCreateMeqale = () => {
     setEditingItem(null)
+    resetImageState()
     setFormTitle('')
     setMultilingualTitle(createEmptyTitleDto())
     setMultilingualContent(createEmptyMultilingualContent())
@@ -165,6 +197,7 @@ export default function DashboardOverview() {
 
   const handleOpenCreateBlog = () => {
     setEditingItem(null)
+    resetImageState()
     setFormTitle('')
     setMultilingualTitle(createEmptyTitleDto())
     setMultilingualContent(createEmptyMultilingualContent())
@@ -184,6 +217,7 @@ export default function DashboardOverview() {
 
   const handleOpenCreateGallery = () => {
     setEditingItem(null)
+    resetImageState()
     setFormTitle('')
     setFormImageUrl('')
     setFormCategory('TERAPIYALAR')
@@ -194,6 +228,13 @@ export default function DashboardOverview() {
   // Open Edit Modals
   const handleOpenEditItem = (type: 'xeber' | 'meqale' | 'blog' | 'gallery', item: any) => {
     setEditingItem(item)
+    const ownerTypeMap: Record<'xeber' | 'meqale' | 'blog' | 'gallery', ImageOwnerType> = {
+      xeber: 'NEWS',
+      meqale: 'ARTICLE',
+      blog: 'BLOG',
+      gallery: 'GALLERY',
+    }
+    loadOwnerImages(ownerTypeMap[type], item.id)
     if (type === 'xeber') {
       const normalizedTitle = normalizeTitleDto(item.title)
       setFormTitle(getLocalizedTitle(item.title, 'az'))
@@ -343,11 +384,37 @@ export default function DashboardOverview() {
       schemaMarkup: formSchemaMarkup.trim() || undefined,
       metaKeywords: parsedKeywords.length > 0 ? parsedKeywords : undefined,
     }
+    setImageSyncError(null)
     try {
+      let savedItem: XeberResponseDto
       if (editingItem) {
-        await contentService.updateXeber(editingItem.id, payload)
+        savedItem = await contentService.updateXeber(editingItem.id, payload)
       } else {
-        await contentService.createXeber(payload)
+        savedItem = await contentService.createXeber(payload)
+      }
+      const ownerId = savedItem?.id ?? editingItem?.id
+      if (ownerId && (deletedImageIds.length > 0 || pendingFiles.length > 0)) {
+        try {
+          const syncedImages = await imageService.syncOwnerImages({
+            ownerType: 'NEWS',
+            ownerId,
+            deletedImageIds,
+            pendingFiles,
+          })
+          const primaryImageUrl = syncedImages[0]?.url
+          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+            await contentService
+              .updateXeber(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .catch(() => null)
+          }
+        } catch (imgErr) {
+          console.error('Failed to sync news images', imgErr)
+          setEditingItem(savedItem)
+          setImageSyncError(t('adminDashboard.imageSyncFailed'))
+          loadOwnerImages('NEWS', ownerId)
+          fetchContentData()
+          return
+        }
       }
       setActiveModal(null)
       fetchContentData()
@@ -418,11 +485,37 @@ export default function DashboardOverview() {
       schemaMarkup: formSchemaMarkup.trim() || undefined,
       metaKeywords: parsedKeywords.length > 0 ? parsedKeywords : undefined,
     }
+    setImageSyncError(null)
     try {
+      let savedItem: MeqaleResponseDto
       if (editingItem) {
-        await contentService.updateMeqale(editingItem.id, payload)
+        savedItem = await contentService.updateMeqale(editingItem.id, payload)
       } else {
-        await contentService.createMeqale(payload)
+        savedItem = await contentService.createMeqale(payload)
+      }
+      const ownerId = savedItem?.id ?? editingItem?.id
+      if (ownerId && (deletedImageIds.length > 0 || pendingFiles.length > 0)) {
+        try {
+          const syncedImages = await imageService.syncOwnerImages({
+            ownerType: 'ARTICLE',
+            ownerId,
+            deletedImageIds,
+            pendingFiles,
+          })
+          const primaryImageUrl = syncedImages[0]?.url
+          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+            await contentService
+              .updateMeqale(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .catch(() => null)
+          }
+        } catch (imgErr) {
+          console.error('Failed to sync article images', imgErr)
+          setEditingItem(savedItem)
+          setImageSyncError(t('adminDashboard.imageSyncFailed'))
+          loadOwnerImages('ARTICLE', ownerId)
+          fetchContentData()
+          return
+        }
       }
       setActiveModal(null)
       fetchContentData()
@@ -484,11 +577,37 @@ export default function DashboardOverview() {
       schemaMarkup: formSchemaMarkup.trim() || undefined,
       metaKeywords: parsedKeywords.length > 0 ? parsedKeywords : undefined,
     }
+    setImageSyncError(null)
     try {
+      let savedItem: BlogResponse
       if (editingItem) {
-        await contentService.updateBlog(editingItem.id, payload)
+        savedItem = await contentService.updateBlog(editingItem.id, payload)
       } else {
-        await contentService.createBlog(payload)
+        savedItem = await contentService.createBlog(payload)
+      }
+      const ownerId = savedItem?.id ?? editingItem?.id
+      if (ownerId && (deletedImageIds.length > 0 || pendingFiles.length > 0)) {
+        try {
+          const syncedImages = await imageService.syncOwnerImages({
+            ownerType: 'BLOG',
+            ownerId,
+            deletedImageIds,
+            pendingFiles,
+          })
+          const primaryImageUrl = syncedImages[0]?.url
+          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+            await contentService
+              .updateBlog(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .catch(() => null)
+          }
+        } catch (imgErr) {
+          console.error('Failed to sync blog images', imgErr)
+          setEditingItem(savedItem)
+          setImageSyncError(t('adminDashboard.imageSyncFailed'))
+          loadOwnerImages('BLOG', ownerId)
+          fetchContentData()
+          return
+        }
       }
       setActiveModal(null)
       fetchContentData()
@@ -502,7 +621,20 @@ export default function DashboardOverview() {
 
   const handleSaveGallery = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!formImageUrl.trim()) return
+    setImageSyncError(null)
+
+    const remainingExisting = existingImages.filter((img) => !deletedImageIds.includes(img.id))
+    const hasImages = remainingExisting.length + pendingFiles.length > 0
+
+    if (formMediaType === 'IMAGE' && !hasImages && !formImageUrl.trim()) {
+      setImageSyncError(t('adminDashboard.galleryImageRequired'))
+      return
+    }
+    if (formMediaType === 'VIDEO' && !formImageUrl.trim()) {
+      setImageSyncError(t('adminDashboard.galleryVideoRequired'))
+      return
+    }
+
     setIsSavingContent(true)
     const fallbackTitle = formTitle.trim() || 'Qalereya elementi'
     const validCategory = (
@@ -510,22 +642,56 @@ export default function DashboardOverview() {
         ? formCategory.trim()
         : 'TERAPIYALAR'
     ) as GalleryItemRequest['category']
+    const fallbackThumb =
+      remainingExisting[0]?.url ||
+      formImageUrl.trim() ||
+      'https://api.nexusmind.az/images/pending'
+
     const payload: GalleryItemRequest = {
       title: {
         az: fallbackTitle,
         en: fallbackTitle,
         ru: fallbackTitle,
       },
-      thumbnailUrl: formImageUrl.trim(),
-      mediaUrl: formImageUrl.trim(),
+      thumbnailUrl: fallbackThumb,
+      mediaUrl: formMediaType === 'VIDEO' ? formImageUrl.trim() : (remainingExisting[0]?.url || formImageUrl.trim() || undefined),
       mediaType: formMediaType,
       category: validCategory,
     }
     try {
+      let savedItem: GalleryItemResponse
       if (editingItem) {
-        await contentService.updateGalleryItem(editingItem.id, payload)
+        savedItem = await contentService.updateGalleryItem(editingItem.id, payload)
       } else {
-        await contentService.createGalleryItem(payload)
+        savedItem = await contentService.createGalleryItem(payload)
+      }
+      const ownerId = savedItem?.id ?? editingItem?.id
+      if (ownerId && (deletedImageIds.length > 0 || pendingFiles.length > 0)) {
+        try {
+          const syncedImages = await imageService.syncOwnerImages({
+            ownerType: 'GALLERY',
+            ownerId,
+            deletedImageIds,
+            pendingFiles,
+          })
+          const primaryUrl = syncedImages[0]?.url
+          if (primaryUrl) {
+            await contentService
+              .updateGalleryItem(ownerId, {
+                ...payload,
+                thumbnailUrl: primaryUrl,
+                mediaUrl: formMediaType === 'VIDEO' ? formImageUrl.trim() : primaryUrl,
+              })
+              .catch(() => null)
+          }
+        } catch (imgErr) {
+          console.error('Failed to sync gallery images', imgErr)
+          setEditingItem(savedItem)
+          setImageSyncError(t('adminDashboard.imageSyncFailed'))
+          loadOwnerImages('GALLERY', ownerId)
+          fetchContentData()
+          return
+        }
       }
       setActiveModal(null)
       fetchContentData()
@@ -989,19 +1155,23 @@ export default function DashboardOverview() {
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                     {galleryList.map((item) => {
-                      const displayImg = item.mediaUrl || item.thumbnailUrl || item.imageUrl || ''
+                      const displayImg = resolveMediaUrl(item.mediaUrl || item.thumbnailUrl || item.imageUrl)
                       return (
                         <div key={item.id} className="bg-[#10111a] border border-[#222437] rounded-xl p-3 space-y-2 flex flex-col justify-between">
-                          <div className="aspect-video w-full rounded-lg overflow-hidden bg-slate-900 relative">
-                            <img
-                              src={displayImg}
-                              alt={getLocalizedTitle(item.title, 'az') || 'Qalereya elementi'}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                ;(e.target as HTMLImageElement).src =
-                                  'https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=800&auto=format&fit=crop&q=60'
-                              }}
-                            />
+                          <div className="aspect-video w-full rounded-lg overflow-hidden bg-slate-900 relative flex items-center justify-center">
+                            {displayImg ? (
+                              <img
+                                src={displayImg}
+                                alt={getLocalizedTitle(item.title, 'az') || 'Qalereya elementi'}
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  ;(e.target as HTMLImageElement).src =
+                                    'https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=800&auto=format&fit=crop&q=60'
+                                }}
+                              />
+                            ) : (
+                              <ImageIcon className="w-8 h-8 text-slate-600" />
+                            )}
                           </div>
                           <div className="flex items-center justify-between pt-1">
                             <span className="text-xs font-bold text-white truncate">{getLocalizedTitle(item.title, 'az') || 'Resurs'}</span>
@@ -1103,14 +1273,30 @@ export default function DashboardOverview() {
                 </div>
               </div>
 
-              <ImageUploadInput
+              <MultiImageUploadInput
                 label={t('adminDashboard.newsImageLabel')}
-                value={formImageUrl}
-                onChange={setFormImageUrl}
-                folder="news"
+                ownerType="NEWS"
+                existingImages={existingImages}
+                deletedImageIds={deletedImageIds}
+                onMarkDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+                onUndoDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => prev.filter((item) => item !== id))
+                }
+                pendingFiles={pendingFiles}
+                onPendingFilesChange={setPendingFiles}
+                isLoadingExisting={isLoadingImages}
+                maxImages={MAX_CONTENT_IMAGES}
                 accentColor="violet"
-                placeholder={t('adminDashboard.newsImagePlaceholder')}
+                disabled={isSavingContent}
+                helperText={t('adminDashboard.maxImagesHelper')}
               />
+              {imageSyncError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+                  {imageSyncError}
+                </div>
+              )}
 
               {/* SEO Section */}
               <div className="space-y-4 pt-4 border-t border-[#2e3146]">
@@ -1286,14 +1472,30 @@ export default function DashboardOverview() {
                   className="w-full px-4 py-3 bg-[#1b1c2b] border border-[#2e3146] rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
                 />
               </div>
-              <ImageUploadInput
+              <MultiImageUploadInput
                 label={t('adminDashboard.articleImageLabel')}
-                value={formImageUrl}
-                onChange={setFormImageUrl}
-                folder="articles"
+                ownerType="ARTICLE"
+                existingImages={existingImages}
+                deletedImageIds={deletedImageIds}
+                onMarkDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+                onUndoDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => prev.filter((item) => item !== id))
+                }
+                pendingFiles={pendingFiles}
+                onPendingFilesChange={setPendingFiles}
+                isLoadingExisting={isLoadingImages}
+                maxImages={MAX_CONTENT_IMAGES}
                 accentColor="indigo"
-                placeholder={t('adminDashboard.articleImagePlaceholder')}
+                disabled={isSavingContent}
+                helperText={t('adminDashboard.maxImagesHelper')}
               />
+              {imageSyncError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+                  {imageSyncError}
+                </div>
+              )}
 
               {/* SEO Section */}
               <div className="space-y-4 pt-4 border-t border-[#2e3146]">
@@ -1411,14 +1613,30 @@ export default function DashboardOverview() {
                 </div>
               </div>
 
-              <ImageUploadInput
+              <MultiImageUploadInput
                 label={t('adminDashboard.blogImageLabel')}
-                value={formImageUrl}
-                onChange={setFormImageUrl}
-                folder="blogs"
+                ownerType="BLOG"
+                existingImages={existingImages}
+                deletedImageIds={deletedImageIds}
+                onMarkDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+                onUndoDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => prev.filter((item) => item !== id))
+                }
+                pendingFiles={pendingFiles}
+                onPendingFilesChange={setPendingFiles}
+                isLoadingExisting={isLoadingImages}
+                maxImages={MAX_CONTENT_IMAGES}
                 accentColor="purple"
-                placeholder={t('adminDashboard.blogImagePlaceholder')}
+                disabled={isSavingContent}
+                helperText={t('adminDashboard.maxImagesHelper')}
               />
+              {imageSyncError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+                  {imageSyncError}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-slate-200">{t('adminDashboard.shortDescLabel')}</label>
@@ -1571,15 +1789,46 @@ export default function DashboardOverview() {
                   </select>
                 </div>
               </div>
-              <ImageUploadInput
+              {formMediaType === 'VIDEO' && (
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-200">
+                    {t('adminDashboard.videoUrlLabel')} <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={formImageUrl}
+                    onChange={(e) => setFormImageUrl(e.target.value)}
+                    placeholder={t('adminDashboard.videoUrlPlaceholder')}
+                    className="w-full px-4 py-3 bg-[#1b1c2b] border border-[#2e3146] rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                  />
+                </div>
+              )}
+              <MultiImageUploadInput
                 label={t('adminDashboard.galleryImageLabel')}
-                value={formImageUrl}
-                onChange={setFormImageUrl}
-                folder="gallery"
+                ownerType="GALLERY"
+                existingImages={existingImages}
+                deletedImageIds={deletedImageIds}
+                onMarkDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+                onUndoDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => prev.filter((item) => item !== id))
+                }
+                pendingFiles={pendingFiles}
+                onPendingFilesChange={setPendingFiles}
+                isLoadingExisting={isLoadingImages}
+                maxImages={MAX_CONTENT_IMAGES}
                 accentColor="emerald"
-                required
-                placeholder={t('adminDashboard.galleryImagePlaceholder')}
+                required={formMediaType === 'IMAGE'}
+                disabled={isSavingContent}
+                helperText={t('adminDashboard.maxImagesHelper')}
               />
+              {imageSyncError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+                  {imageSyncError}
+                </div>
+              )}
               <div className="flex justify-end gap-3.5 pt-4 border-t border-[#2e3146]">
                 <button
                   type="button"

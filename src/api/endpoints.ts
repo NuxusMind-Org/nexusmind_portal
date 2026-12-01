@@ -153,6 +153,10 @@ export const API_ENDPOINTS = {
     BASE: '/upload',
     BY_FILENAME: (filename: string) => `/upload/${filename}`,
   },
+  IMAGES: {
+    BY_OWNER: (ownerType: string, ownerId: number | string) => `/images/${ownerType}/${ownerId}`,
+    BY_ID: (imageId: number | string) => `/images/${imageId}`,
+  },
 } as const
 
 

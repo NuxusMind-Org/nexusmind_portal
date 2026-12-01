@@ -14,7 +14,9 @@ import {
   Check,
 } from 'lucide-react'
 import { contentService } from '../../../../api/services/contentService'
-import type { XeberResponseDto } from '../../../../types/portalDtos'
+import { imageService } from '../../../../api/services/imageService'
+import type { XeberResponseDto, ImageResponseDto } from '../../../../types/portalDtos'
+import { ContentImageGallery } from '../../../../components/shared'
 import { getLocalizedTitle } from '../../../../utils/multilingual'
 
 const getStatusLabel = (status?: string) => {
@@ -34,6 +36,7 @@ export default function XeberPreview() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [item, setItem] = useState<XeberResponseDto | null>(null)
+  const [images, setImages] = useState<ImageResponseDto[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -50,9 +53,13 @@ export default function XeberPreview() {
       setIsLoading(true)
       setError(null)
       try {
-        const data = await contentService.getXeberById(id)
+        const [data, fetchedImages] = await Promise.all([
+          contentService.getXeberById(id),
+          imageService.getImages('NEWS', id).catch(() => []),
+        ])
         if (data) {
           setItem(data)
+          setImages(fetchedImages)
         } else {
           setError('Xəbər tapılmadı.')
         }
@@ -160,21 +167,14 @@ export default function XeberPreview() {
       {activeTab === 'content' ? (
         /* MAIN ARTICLE READER VIEW */
         <article className="bg-[#141521] border border-[#222437] rounded-3xl overflow-hidden shadow-2xl space-y-8 pb-10">
-          {/* Hero Cover Image Banner */}
-          {item.imageUrl ? (
-            <div className="w-full h-80 sm:h-96 relative bg-[#0e0f19] overflow-hidden">
-              <img
-                src={item.imageUrl}
-                alt={getLocalizedTitle(item.title)}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#141521] via-transparent to-black/30" />
-            </div>
-          ) : (
-            <div className="h-40 bg-gradient-to-br from-violet-950/40 via-[#141521] to-[#10111a] flex items-center justify-center text-violet-400/40">
-              <Newspaper className="w-16 h-16" />
-            </div>
-          )}
+          {/* Hero Cover Image Gallery */}
+          <ContentImageGallery
+            images={images}
+            fallbackUrl={item.imageUrl}
+            title={localizedTitle}
+            accentColor="violet"
+            emptyIcon={<Newspaper className="w-16 h-16" />}
+          />
 
           {/* Article Header Details */}
           <div className="px-6 sm:px-12 space-y-5">

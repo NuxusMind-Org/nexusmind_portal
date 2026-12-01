@@ -12,13 +12,16 @@ import {
   User,
 } from 'lucide-react'
 import { contentService } from '../../../../api/services/contentService'
-import type { BlogResponse } from '../../../../types/portalDtos'
+import { imageService } from '../../../../api/services/imageService'
+import type { BlogResponse, ImageResponseDto } from '../../../../types/portalDtos'
+import { ContentImageGallery } from '../../../../components/shared'
 import { getLocalizedTitle } from '../../../../utils/multilingual'
 
 export default function BlogPreview() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [item, setItem] = useState<BlogResponse | null>(null)
+  const [images, setImages] = useState<ImageResponseDto[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -35,9 +38,13 @@ export default function BlogPreview() {
       setIsLoading(true)
       setError(null)
       try {
-        const data = await contentService.getBlogById(id)
+        const [data, fetchedImages] = await Promise.all([
+          contentService.getBlogById(id),
+          imageService.getImages('BLOG', id).catch(() => []),
+        ])
         if (data) {
           setItem(data)
+          setImages(fetchedImages)
         } else {
           setError('Bloq yazısı tapılmadı.')
         }
@@ -145,21 +152,14 @@ export default function BlogPreview() {
       {activeTab === 'content' ? (
         /* MAIN BLOG POST READER VIEW */
         <article className="bg-[#141521] border border-[#222437] rounded-3xl overflow-hidden shadow-2xl space-y-8 pb-10">
-          {/* Cover Hero Image */}
-          {displayImage ? (
-            <div className="w-full h-80 sm:h-96 relative bg-[#0e0f19] overflow-hidden">
-              <img
-                src={displayImage}
-                alt={localizedTitle}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#141521] via-transparent to-black/30" />
-            </div>
-          ) : (
-            <div className="h-40 bg-gradient-to-br from-purple-950/40 via-[#141521] to-[#10111a] flex items-center justify-center text-purple-400/40">
-              <FileText className="w-16 h-16" />
-            </div>
-          )}
+          {/* Cover Hero Image Gallery */}
+          <ContentImageGallery
+            images={images}
+            fallbackUrl={displayImage}
+            title={localizedTitle}
+            accentColor="purple"
+            emptyIcon={<FileText className="w-16 h-16" />}
+          />
 
           {/* Header Details */}
           <div className="px-6 sm:px-12 space-y-5">

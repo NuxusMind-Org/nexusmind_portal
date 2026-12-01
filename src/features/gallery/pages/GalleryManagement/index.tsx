@@ -20,9 +20,11 @@ import {
   Play
 } from 'lucide-react'
 import { contentService } from '../../../../api/services/contentService'
-import type { GalleryItemResponse, GalleryItemRequest, TitleDto } from '../../../../types/portalDtos'
-import { ImageUploadInput } from '../../../../components/forms'
+import { imageService, MAX_CONTENT_IMAGES } from '../../../../api/services/imageService'
+import type { GalleryItemResponse, GalleryItemRequest, TitleDto, ImageResponseDto } from '../../../../types/portalDtos'
+import { MultiImageUploadInput } from '../../../../components/forms'
 import { getLocalizedTitle, createEmptyTitleDto, normalizeTitleDto, isTitleValid } from '../../../../utils/multilingual'
+import { resolveMediaUrl } from '../../../../utils/mediaUrl'
 
 const getGalleryCategoryLabel = (cat?: string) => {
   switch (cat) {
@@ -48,11 +50,14 @@ export default function GalleryManagement() {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
   const [selectedType, setSelectedType] = useState<string>('ALL')
   const [viewMode, setViewMode] = useState<'showcase' | 'manager'>('showcase')
+  const [brokenImageIds, setBrokenImageIds] = useState<Record<number, boolean>>({})
 
   // Modal & Lightbox States
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<GalleryItemResponse | null>(null)
   const [lightboxItem, setLightboxItem] = useState<GalleryItemResponse | null>(null)
+  const [lightboxImages, setLightboxImages] = useState<ImageResponseDto[]>([])
+  const [lightboxImageIndex, setLightboxImageIndex] = useState(0)
   const [isSaving, setIsSaving] = useState(false)
   const [copiedUrl, setCopiedUrl] = useState(false)
 
@@ -64,12 +69,20 @@ export default function GalleryManagement() {
   const [mediaType, setMediaType] = useState<'IMAGE' | 'VIDEO'>('IMAGE')
   const [category, setCategory] = useState('')
 
+  // Multi-image state (/images/GALLERY/{ownerId})
+  const [existingImages, setExistingImages] = useState<ImageResponseDto[]>([])
+  const [deletedImageIds, setDeletedImageIds] = useState<number[]>([])
+  const [pendingFiles, setPendingFiles] = useState<File[]>([])
+  const [isLoadingImages, setIsLoadingImages] = useState(false)
+  const [imageSyncError, setImageSyncError] = useState<string | null>(null)
+
   const fetchItems = async () => {
     setIsLoading(true)
     setError(null)
     try {
       const data = await contentService.getGalleryItems()
       setItems(Array.isArray(data) ? data : (data as any)?.content || [])
+      setBrokenImageIds({})
     } catch (err) {
       console.error('Failed to fetch gallery items', err)
       setError('Qalereya elementlərini yükləmək mümkün olmadı.')
@@ -82,6 +95,16 @@ export default function GalleryManagement() {
     fetchItems()
   }, [])
 
+  const openLightbox = (item: GalleryItemResponse) => {
+    setLightboxItem(item)
+    setLightboxImages([])
+    setLightboxImageIndex(0)
+    imageService
+      .getImages('GALLERY', item.id)
+      .then((imgs) => setLightboxImages(imgs))
+      .catch(() => null)
+  }
+
   const handleOpenCreateModal = () => {
     setEditingItem(null)
     setTitle(createEmptyTitleDto())
@@ -90,6 +113,11 @@ export default function GalleryManagement() {
     setThumbnailUrl('')
     setMediaType('IMAGE')
     setCategory('TERAPIYALAR')
+    setExistingImages([])
+    setDeletedImageIds([])
+    setPendingFiles([])
+    setIsLoadingImages(false)
+    setImageSyncError(null)
     setIsModalOpen(true)
   }
 
@@ -101,13 +129,40 @@ export default function GalleryManagement() {
     setThumbnailUrl(item.thumbnailUrl || '')
     setMediaType((item.mediaType as any) || 'IMAGE')
     setCategory(item.category || 'TERAPIYALAR')
+    setExistingImages([])
+    setDeletedImageIds([])
+    setPendingFiles([])
+    setImageSyncError(null)
+    setIsLoadingImages(true)
+    imageService
+      .getImages('GALLERY', item.id)
+      .then((imgs) => setExistingImages(imgs))
+      .catch((err) => console.error('Failed to fetch gallery images', err))
+      .finally(() => setIsLoadingImages(false))
     setIsModalOpen(true)
   }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    const resolvedThumbnail = thumbnailUrl.trim() || mediaUrl.trim()
-    if (!resolvedThumbnail) return
+    setImageSyncError(null)
+
+    const remainingExisting = existingImages.filter((img) => !deletedImageIds.includes(img.id))
+    const hasImages = remainingExisting.length + pendingFiles.length > 0
+
+    if (mediaType === 'IMAGE' && !hasImages && !thumbnailUrl.trim() && !mediaUrl.trim()) {
+      setImageSyncError('Zəhmət olmasa ən azı 1 şəkil seçin.')
+      return
+    }
+    if (mediaType === 'VIDEO' && !mediaUrl.trim()) {
+      setImageSyncError('Zəhmət olmasa video URL daxil edin.')
+      return
+    }
+
+    const fallbackThumb =
+      remainingExisting[0]?.url ||
+      thumbnailUrl.trim() ||
+      mediaUrl.trim() ||
+      'https://api.nexusmind.az/images/pending'
 
     setIsSaving(true)
     const fallbackTitle = title.az.trim() || title.en.trim() || title.ru.trim() || 'Qalereya elementi'
@@ -126,18 +181,54 @@ export default function GalleryManagement() {
     const payload: GalleryItemRequest = {
       title: completeTitle,
       altText: isTitleValid(altText) ? altText : undefined,
-      thumbnailUrl: resolvedThumbnail,
-      mediaUrl: mediaUrl.trim() || undefined,
+      thumbnailUrl: fallbackThumb,
+      mediaUrl: mediaType === 'VIDEO' ? mediaUrl.trim() : (remainingExisting[0]?.url || mediaUrl.trim() || undefined),
       mediaType,
       category: validCategory,
     }
 
     try {
+      let savedItem: GalleryItemResponse
       if (editingItem) {
-        await contentService.updateGalleryItem(editingItem.id, payload)
+        savedItem = await contentService.updateGalleryItem(editingItem.id, payload)
       } else {
-        await contentService.createGalleryItem(payload)
+        savedItem = await contentService.createGalleryItem(payload)
       }
+
+      const ownerId = savedItem?.id ?? editingItem?.id
+      if (ownerId && (deletedImageIds.length > 0 || pendingFiles.length > 0)) {
+        try {
+          const syncedImages = await imageService.syncOwnerImages({
+            ownerType: 'GALLERY',
+            ownerId,
+            deletedImageIds,
+            pendingFiles,
+          })
+          const primaryUrl = syncedImages[0]?.url
+          if (primaryUrl) {
+            await contentService
+              .updateGalleryItem(ownerId, {
+                ...payload,
+                thumbnailUrl: primaryUrl,
+                mediaUrl: mediaType === 'VIDEO' ? mediaUrl.trim() : primaryUrl,
+              })
+              .catch(() => null)
+          }
+        } catch (imgErr) {
+          console.error('Failed to sync gallery images', imgErr)
+          setEditingItem(savedItem)
+          setImageSyncError(
+            'Qalereya elementi yadda saxlandı, lakin şəkillər sinxronlaşdırılarkən xəta baş verdi. Yenidən yadda saxlayaraq təkrar cəhd edə bilərsiniz.'
+          )
+          imageService
+            .getImages('GALLERY', ownerId)
+            .then((imgs) => setExistingImages(imgs))
+            .catch(() => null)
+          fetchItems()
+          return
+        }
+      }
+
       setIsModalOpen(false)
       fetchItems()
     } catch (err) {
@@ -185,13 +276,13 @@ export default function GalleryManagement() {
 
   const handlePrevLightbox = () => {
     if (currentIndex > 0) {
-      setLightboxItem(filteredItems[currentIndex - 1])
+      openLightbox(filteredItems[currentIndex - 1])
     }
   }
 
   const handleNextLightbox = () => {
     if (currentIndex >= 0 && currentIndex < filteredItems.length - 1) {
-      setLightboxItem(filteredItems[currentIndex + 1])
+      openLightbox(filteredItems[currentIndex + 1])
     }
   }
 
@@ -323,7 +414,8 @@ export default function GalleryManagement() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
           {filteredItems.map((item) => {
-            const displayImage = item.thumbnailUrl || item.mediaUrl || item.imageUrl || ''
+            const displayImage = resolveMediaUrl(item.thumbnailUrl || item.mediaUrl || item.imageUrl)
+            const resolvedLink = resolveMediaUrl(item.mediaUrl || item.imageUrl || item.thumbnailUrl)
             const isVideo = item.mediaType === 'VIDEO'
             return (
               <div
@@ -332,14 +424,17 @@ export default function GalleryManagement() {
               >
                 {/* Media Thumbnail Container */}
                 <div 
-                  onClick={() => setLightboxItem(item)}
+                  onClick={() => openLightbox(item)}
                   className="aspect-[4/3] w-full bg-[#10111a] relative overflow-hidden cursor-pointer"
                 >
-                  {displayImage ? (
+                  {displayImage && !brokenImageIds[item.id] ? (
                     <img
                       src={displayImage}
                       alt={getLocalizedTitle(item.title) || 'Qalereya elementi'}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      onError={() =>
+                        setBrokenImageIds((prev) => ({ ...prev, [item.id]: true }))
+                      }
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-600">
@@ -374,14 +469,14 @@ export default function GalleryManagement() {
                       {getLocalizedTitle(item.title) || 'Adsız Resurs'}
                     </h3>
                     <p className="text-[10px] text-slate-500 font-mono truncate mt-0.5">
-                      {item.mediaUrl || item.imageUrl || 'URL yoxdur'}
+                      {resolvedLink || 'URL yoxdur'}
                     </p>
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-[#222437]">
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => setLightboxItem(item)}
+                        onClick={() => openLightbox(item)}
                         className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <Eye className="w-3 h-3" />
@@ -438,7 +533,16 @@ export default function GalleryManagement() {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => handleCopyUrl(lightboxItem.mediaUrl || lightboxItem.imageUrl || '')}
+                  onClick={() =>
+                    handleCopyUrl(
+                      resolveMediaUrl(
+                        lightboxImages[lightboxImageIndex]?.url ||
+                          lightboxItem.mediaUrl ||
+                          lightboxItem.imageUrl ||
+                          lightboxItem.thumbnailUrl
+                      )
+                    )
+                  }
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1b1c2b] hover:bg-slate-800 text-slate-300 hover:text-white rounded-lg text-xs font-medium transition-colors cursor-pointer"
                   title="Media URL-ini kopyala"
                 >
@@ -446,7 +550,12 @@ export default function GalleryManagement() {
                   <span>{copiedUrl ? 'Kopyalandı!' : 'URL Kopyala'}</span>
                 </button>
                 <a
-                  href={lightboxItem.mediaUrl || lightboxItem.imageUrl || ''}
+                  href={resolveMediaUrl(
+                    lightboxImages[lightboxImageIndex]?.url ||
+                      lightboxItem.mediaUrl ||
+                      lightboxItem.imageUrl ||
+                      lightboxItem.thumbnailUrl
+                  )}
                   target="_blank"
                   rel="noreferrer"
                   className="p-1.5 rounded-lg bg-[#1b1c2b] hover:bg-slate-800 text-slate-300 hover:text-white transition-colors"
@@ -464,21 +573,50 @@ export default function GalleryManagement() {
             </div>
 
             {/* Lightbox Media Stage */}
-            <div className="relative flex-1 bg-[#090a10] min-h-[350px] flex items-center justify-center p-4 overflow-hidden">
+            <div className="relative flex-1 bg-[#090a10] min-h-[350px] flex flex-col items-center justify-center p-4 gap-3 overflow-hidden">
               {lightboxItem.mediaType === 'VIDEO' ? (
                 <video
-                  src={lightboxItem.mediaUrl || lightboxItem.imageUrl}
-                  poster={lightboxItem.thumbnailUrl}
+                  src={resolveMediaUrl(lightboxItem.mediaUrl || lightboxItem.imageUrl)}
+                  poster={resolveMediaUrl(lightboxImages[0]?.url || lightboxItem.thumbnailUrl) || undefined}
                   controls
                   autoPlay
                   className="max-w-full max-h-[60vh] rounded-xl shadow-2xl"
                 />
               ) : (
-                <img
-                  src={lightboxItem.mediaUrl || lightboxItem.imageUrl || lightboxItem.thumbnailUrl}
-                  alt={getLocalizedTitle(lightboxItem.title) || 'Tam ölçü'}
-                  className="max-w-full max-h-[65vh] object-contain rounded-xl shadow-2xl"
-                />
+                <>
+                  <img
+                    src={resolveMediaUrl(
+                      lightboxImages[lightboxImageIndex]?.url ||
+                        lightboxItem.mediaUrl ||
+                        lightboxItem.imageUrl ||
+                        lightboxItem.thumbnailUrl
+                    )}
+                    alt={getLocalizedTitle(lightboxItem.title) || 'Tam ölçü'}
+                    className="max-w-full max-h-[58vh] object-contain rounded-xl shadow-2xl"
+                  />
+                  {lightboxImages.length > 1 && (
+                    <div className="flex items-center gap-2 overflow-x-auto max-w-full pt-1">
+                      {lightboxImages.map((img, idx) => (
+                        <button
+                          key={img.id}
+                          type="button"
+                          onClick={() => setLightboxImageIndex(idx)}
+                          className={`w-16 h-12 rounded-lg overflow-hidden border shrink-0 transition-all cursor-pointer ${
+                            idx === lightboxImageIndex
+                              ? 'border-emerald-400 ring-2 ring-emerald-500'
+                              : 'border-[#2e3146] opacity-60 hover:opacity-100'
+                          }`}
+                        >
+                          <img
+                            src={resolveMediaUrl(img.url)}
+                            alt={`Şəkil ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
 
               {/* Prev / Next Arrows */}
@@ -508,7 +646,12 @@ export default function GalleryManagement() {
               <div className="space-y-0.5">
                 <p className="text-slate-300 font-semibold">{getLocalizedTitle(lightboxItem.title) || 'Adsız'}</p>
                 <p className="text-slate-500 font-mono text-[11px] truncate max-w-lg">
-                  {lightboxItem.mediaUrl || lightboxItem.imageUrl}
+                  {resolveMediaUrl(
+                    lightboxImages[lightboxImageIndex]?.url ||
+                      lightboxItem.mediaUrl ||
+                      lightboxItem.imageUrl ||
+                      lightboxItem.thumbnailUrl
+                  )}
                 </p>
               </div>
 
@@ -613,24 +756,48 @@ export default function GalleryManagement() {
                 </div>
               </div>
 
-              <ImageUploadInput
-                label="Media Faylı *"
-                value={mediaUrl}
-                onChange={setMediaUrl}
-                folder="gallery"
+              {mediaType === 'VIDEO' && (
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-200">
+                    Video URL <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={mediaUrl}
+                    onChange={(e) => setMediaUrl(e.target.value)}
+                    placeholder="https://... video faylının birbaşa linki"
+                    className="w-full px-4 py-3 bg-[#1b1c2b] border border-[#2e3146] rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                  />
+                </div>
+              )}
+
+              <MultiImageUploadInput
+                label={mediaType === 'VIDEO' ? 'Video Önizləmə Şəkilləri' : 'Qalereya Şəkilləri'}
+                ownerType="GALLERY"
+                existingImages={existingImages}
+                deletedImageIds={deletedImageIds}
+                onMarkDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+                onUndoDeleteExisting={(id) =>
+                  setDeletedImageIds((prev) => prev.filter((item) => item !== id))
+                }
+                pendingFiles={pendingFiles}
+                onPendingFilesChange={setPendingFiles}
+                isLoadingExisting={isLoadingImages}
+                maxImages={MAX_CONTENT_IMAGES}
                 accentColor="emerald"
-                required
-                placeholder="https://... və ya media faylı yükləyin"
+                required={mediaType === 'IMAGE'}
+                disabled={isSaving}
+                helperText="Hər qalereya elementi üçün maksimum 5 şəkil yükləyə bilərsiniz. İlk şəkil əsas önizləmə kimi istifadə olunur."
               />
 
-              <ImageUploadInput
-                label="Önizləmə Şəkli"
-                value={thumbnailUrl}
-                onChange={setThumbnailUrl}
-                folder="gallery"
-                accentColor="emerald"
-                placeholder="https://... və ya önizləmə şəkli yükləyin"
-              />
+              {imageSyncError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+                  {imageSyncError}
+                </div>
+              )}
 
               <div className="flex justify-end gap-3.5 pt-4 border-t border-[#2e3146]">
                 <button
