@@ -1,4 +1,4 @@
-import { X, Mail, Phone, Calendar, Clock, User, ClipboardList } from 'lucide-react'
+import { X, Calendar, Clock, User, ClipboardList } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Patient } from '../../types/patient'
 
@@ -155,22 +155,6 @@ export default function PatientDetailsModal({ patient, isOpen, onClose, onSchedu
 
         {/* Clinical data block */}
         <div className="space-y-3 bg-[#1b1c2b]/30 p-4 rounded-xl border border-[#222437]/50 text-xs font-semibold text-slate-400">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-[10px] uppercase tracking-widest">{t('patients.emailLabel')}</span>
-            <div className="flex items-center gap-1.5 text-slate-200">
-              <Mail className="w-3.5 h-3.5 text-slate-500" />
-              <span>{patient.email}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500 text-[10px] uppercase tracking-widest">{t('patients.phoneLabel')}</span>
-            <div className="flex items-center gap-1.5 text-slate-200">
-              <Phone className="w-3.5 h-3.5 text-slate-500" />
-              <span>{patient.phone}</span>
-            </div>
-          </div>
-
           <div className="flex items-center justify-between">
             <span className="text-slate-500 text-[10px] uppercase tracking-widest">{t('patients.lastSessionLabel')}</span>
             <div className="flex items-center gap-1.5 text-slate-200">

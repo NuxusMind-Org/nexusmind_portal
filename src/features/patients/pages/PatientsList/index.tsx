@@ -9,7 +9,8 @@ import type { PasientResponseDto } from '../../../../types/portalDtos'
 
 const mapDtoToPatient = (dto: PasientResponseDto, index: number): Patient => {
   const fullName = [dto.name, dto.surname].filter(Boolean).join(' ').trim()
-  const name = fullName || dto.username || `Pasiyent #${dto.id}`
+  const safeUsername = dto.username && !dto.username.includes('@') ? dto.username.trim() : ''
+  const name = fullName || safeUsername || `Pasiyent #${dto.id}`
   const avatarColors = [
     'from-teal-500/20 to-emerald-500/20 text-emerald-400',
     'from-slate-700/50 to-slate-800/50 text-slate-400',
@@ -20,14 +21,12 @@ const mapDtoToPatient = (dto: PasientResponseDto, index: number): Patient => {
   const avatarColor = avatarColors[index % avatarColors.length]
   const tagParts = [
     dto.age ? `Yaş ${dto.age}` : null,
-    dto.username ? `@${dto.username}` : null,
+    safeUsername ? `@${safeUsername}` : null,
   ].filter(Boolean)
 
   return {
     id: String(dto.id),
     name,
-    email: dto.email || '—',
-    phone: dto.phone || '—',
     avatarColor,
     status: dto.verified === false ? 'On Hold' : 'Active',
     priority: 'Normal',
@@ -79,8 +78,6 @@ export default function PatientsList() {
     const newPatient: Patient = {
       id: 'pat_new',
       name: 'Oliver Queen',
-      email: 'o.queen@bpm.com',
-      phone: '+1 (555) 017-7654',
       avatarColor: 'from-emerald-600/20 to-green-600/20 text-emerald-400',
       status: 'Active',
       priority: 'Medium',
@@ -118,9 +115,7 @@ export default function PatientsList() {
     const q = searchQuery.toLowerCase()
     const matchesSearch =
       patient.name.toLowerCase().includes(q) ||
-      patient.tag.toLowerCase().includes(q) ||
-      patient.email.toLowerCase().includes(q) ||
-      patient.phone.toLowerCase().includes(q)
+      patient.tag.toLowerCase().includes(q)
     
     const matchesPriority = 
       selectedPriority === 'All' || 

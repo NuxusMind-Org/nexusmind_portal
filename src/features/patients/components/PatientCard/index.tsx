@@ -1,4 +1,4 @@
-import { Calendar, Clock, Phone, Mail, User } from 'lucide-react'
+import { Calendar, Clock, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Patient } from '../../types/patient'
 
@@ -102,18 +102,6 @@ export default function PatientCard({ patient, onViewProfile }: PatientCardProps
           <span className={`text-[11px] font-bold border px-2 py-0.5 rounded uppercase tracking-wider ${getPriorityStyles(patient.priority)}`}>
             {getPriorityLabel(patient.priority)}
           </span>
-        </div>
-
-        {/* Contact Info */}
-        <div className="space-y-1.5 pt-1 text-slate-400 text-xs">
-          <div className="flex items-center gap-2">
-            <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span className="truncate">{patient.email}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Phone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span>{patient.phone}</span>
-          </div>
         </div>
 
         {/* Separator */}
