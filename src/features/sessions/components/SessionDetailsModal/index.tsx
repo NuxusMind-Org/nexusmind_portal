@@ -20,6 +20,7 @@ import type { SessionNoteDto } from '../../../../types/portalDtos'
 interface SessionDetailsModalProps {
   session: Session | null
   isOpen: boolean
+  isHistory?: boolean
   onClose: () => void
   onStartSession?: (id: string) => void
   onJoinRoom?: (id: string) => void
@@ -28,6 +29,7 @@ interface SessionDetailsModalProps {
 export default function SessionDetailsModal({
   session,
   isOpen,
+  isHistory = false,
   onClose,
   onJoinRoom,
 }: SessionDetailsModalProps) {
@@ -138,6 +140,8 @@ export default function SessionDetailsModal({
 
   const hasSoapContent =
     Boolean(notes?.subjective || notes?.objective || notes?.assessment || notes?.plan)
+  const isTimeExpired =
+    isHistory && session.status !== 'Completed' && session.status !== 'Cancelled'
 
   return (
     <div className="fixed inset-0 z-50 bg-[#090a0f]/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -387,11 +391,13 @@ export default function SessionDetailsModal({
             {t('sessions.appointmentStatus')}
           </span>
           <span
-            className={`text-[10px] font-bold border px-3 py-1 rounded-full uppercase tracking-wider ${getPriorityStyles(
-              session.status
-            )}`}
+            className={`text-[10px] font-bold border px-3 py-1 rounded-full uppercase tracking-wider ${
+              isTimeExpired
+                ? 'text-slate-400 bg-slate-800/60 border-slate-700/50'
+                : getPriorityStyles(session.status)
+            }`}
           >
-            {getStatusLabel(session.status)}
+            {isTimeExpired ? t('sessions.expiredBadge') : getStatusLabel(session.status)}
           </span>
         </div>
 
@@ -402,6 +408,13 @@ export default function SessionDetailsModal({
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
               <span>
                 {t('sessions.sessionCancelled')}
+              </span>
+            </div>
+          ) : isTimeExpired ? (
+            <div className="flex items-center gap-1.5 p-3 bg-slate-800/40 text-slate-300 rounded-xl border border-slate-700/50 text-xs leading-relaxed">
+              <Clock className="w-4 h-4 shrink-0 text-slate-400" />
+              <span>
+                {t('sessions.sessionExpired')}
               </span>
             </div>
           ) : session.status === 'PendingPayment' ? (

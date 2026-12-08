@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import dayjs from 'dayjs'
 import { appointmentService } from '../../../api'
 import { useUserStore } from '../../../store/userStore'
 import type { Session, TimeFilter } from '../types/session'
@@ -32,6 +33,15 @@ export function useSessions() {
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
+  const [now, setNow] = useState<dayjs.Dayjs>(() => dayjs())
+
+  // Periodically tick local clock so sessions automatically move to History once 1 hour has elapsed
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setNow(dayjs())
+    }, 30_000)
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   const triggerFeedback = useCallback((msg: string) => {
     setFeedbackMsg(msg)
@@ -42,6 +52,7 @@ export function useSessions() {
     if (!activeDoctorId) return
     setIsLoading(true)
     setError(null)
+    setNow(dayjs())
 
     try {
       const [data, stats] = await Promise.allSettled([
@@ -110,10 +121,23 @@ export function useSessions() {
     }
   }, [activeDoctorId])
 
-  // Computed time-interval subsets
-  const todaySessions = useMemo(() => filterSessionsByInterval(sessions, 'today'), [sessions])
-  const weekSessions = useMemo(() => filterSessionsByInterval(sessions, 'week'), [sessions])
-  const monthSessions = useMemo(() => filterSessionsByInterval(sessions, 'month'), [sessions])
+  // Computed time-interval subsets (active tabs exclude elapsed/history sessions)
+  const todaySessions = useMemo(
+    () => filterSessionsByInterval(sessions, 'today', now),
+    [sessions, now]
+  )
+  const weekSessions = useMemo(
+    () => filterSessionsByInterval(sessions, 'week', now),
+    [sessions, now]
+  )
+  const monthSessions = useMemo(
+    () => filterSessionsByInterval(sessions, 'month', now),
+    [sessions, now]
+  )
+  const historySessions = useMemo(
+    () => filterSessionsByInterval(sessions, 'history', now),
+    [sessions, now]
+  )
 
   // Computed metrics with live backend stats priority
   const todayActiveCount = useMemo(
@@ -147,11 +171,13 @@ export function useSessions() {
           return weekSessions
         case 'month':
           return monthSessions
+        case 'history':
+          return historySessions
         default:
           return todaySessions
       }
     },
-    [todaySessions, weekSessions, monthSessions]
+    [todaySessions, weekSessions, monthSessions, historySessions]
   )
 
   // Actions
@@ -210,6 +236,7 @@ export function useSessions() {
 
   return {
     sessions,
+    now,
     isLoading,
     error,
     feedbackMsg,
@@ -217,6 +244,7 @@ export function useSessions() {
     todaySessions,
     weekSessions,
     monthSessions,
+    historySessions,
     todayActiveCount,
     weekActiveCount,
     monthActiveCount,

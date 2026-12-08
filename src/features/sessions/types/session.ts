@@ -20,5 +20,5 @@ export interface Session {
   rawAppointment?: AppointmentDto
 }
 
-export type TimeFilter = 'today' | 'week' | 'month'
+export type TimeFilter = 'today' | 'week' | 'month' | 'history'
 

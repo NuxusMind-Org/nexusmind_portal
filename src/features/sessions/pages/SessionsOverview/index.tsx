@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Calendar, Video, Clock, AlertCircle, RefreshCw } from 'lucide-react'
+import { Calendar, Video, Clock, AlertCircle, RefreshCw, History } from 'lucide-react'
 import SessionItem from '../../components/SessionItem'
 import SessionDetailsModal from '../../components/SessionDetailsModal'
 import type { Session, TimeFilter } from '../../types/session'
 import { useSessions } from '../../hooks/useSessions'
+import { isSessionInHistory } from '../../utils/sessionUtils'
 
 export default function SessionsOverview() {
   const { t } = useTranslation()
@@ -12,12 +13,15 @@ export default function SessionsOverview() {
   const [selectedSession, setSelectedSession] = useState<Session | null>(null)
 
   const {
+    sessions,
+    now,
     isLoading,
     error,
     feedbackMsg,
     todaySessions,
     weekSessions,
     monthSessions,
+    historySessions,
     todayActiveCount,
     weekActiveCount,
     monthActiveCount,
@@ -29,8 +33,7 @@ export default function SessionsOverview() {
   } = useSessions()
 
   const handleViewDetails = (id: string) => {
-    const all = [...todaySessions, ...weekSessions, ...monthSessions]
-    const session = all.find((s) => s.id === id)
+    const session = sessions.find((s) => s.id === id)
     if (session) {
       setSelectedSession(session)
     }
@@ -174,6 +177,19 @@ export default function SessionsOverview() {
         >
           {t('sessions.monthTab')} ({monthSessions.length})
         </button>
+        <button
+          onClick={() => setActiveFilter('history')}
+          className={`pb-3 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer relative shrink-0 inline-flex items-center gap-1.5 ${
+            activeFilter === 'history'
+              ? 'text-white font-extrabold border-b-2 border-violet-500'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <History className="w-3.5 h-3.5" />
+          <span>
+            {t('sessions.historyTab')} ({historySessions.length})
+          </span>
+        </button>
       </div>
 
       {/* Sessions List */}
@@ -199,7 +215,9 @@ export default function SessionsOverview() {
         </div>
       ) : filteredSessions.length === 0 ? (
         <div className="bg-[#141521]/50 border border-[#222437] p-12 rounded-xl text-center space-y-2">
-          <p className="text-sm font-semibold text-slate-400">{t('sessions.noSessions')}</p>
+          <p className="text-sm font-semibold text-slate-400">
+            {activeFilter === 'history' ? t('sessions.noHistorySessions') : t('sessions.noSessions')}
+          </p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -207,6 +225,7 @@ export default function SessionsOverview() {
             <SessionItem
               key={session.id}
               session={session}
+              isHistory={activeFilter === 'history' || isSessionInHistory(session, now)}
               onJoinRoom={handleJoinRoom}
               onCancelSession={handleCancelSession}
               onViewDetails={handleViewDetails}
@@ -218,6 +237,7 @@ export default function SessionsOverview() {
       <SessionDetailsModal
         session={selectedSession}
         isOpen={selectedSession !== null}
+        isHistory={selectedSession ? isSessionInHistory(selectedSession, now) : false}
         onClose={() => setSelectedSession(null)}
         onStartSession={handleStartSession}
         onJoinRoom={handleJoinRoom}

@@ -220,19 +220,89 @@ export function mapAppointmentToSession(app: AppointmentDto, defaultDuration = 6
 }
 
 /**
- * Filter sessions by interval: 'today' | 'week' | 'month'
+ * Number of hours after a session's scheduled start time before it automatically
+ * transitions into the History section.
  */
-export function filterSessionsByInterval(sessions: Session[], filter: TimeFilter): Session[] {
-  const today = dayjs().startOf('day')
+export const SESSION_HISTORY_DELAY_HOURS = 1
+
+/**
+ * Computes a local dayjs timestamp representing the scheduled start date & time of a session.
+ */
+export function getSessionStartDateTime(session: Session): dayjs.Dayjs {
+  const normalized = normalizeDate(session.date)
+  const { hour, minute } = session.startTime
+    ? extractHourMinute(session.startTime)
+    : extractHourMinute(session.rawAppointment?.appointmentTime)
+
+  return dayjs(normalized)
+    .hour(hour)
+    .minute(minute)
+    .second(0)
+    .millisecond(0)
+}
+
+/**
+ * Returns true once `now` has reached or passed `sessionStart + SESSION_HISTORY_DELAY_HOURS` (1 hour).
+ * For example, a 15:00 session returns false at 15:59 and true at 16:00+.
+ */
+export function hasSessionPassedCutoff(
+  session: Session,
+  now: dayjs.Dayjs = dayjs()
+): boolean {
+  const cutoff = getSessionStartDateTime(session).add(SESSION_HISTORY_DELAY_HOURS, 'hour')
+  return now.valueOf() >= cutoff.valueOf()
+}
+
+/**
+ * Determines whether a session belongs in the History tab:
+ * - Explicitly Completed or Cancelled sessions, OR
+ * - Any session whose scheduled start time is at least 1 hour in the past.
+ */
+export function isSessionInHistory(
+  session: Session,
+  now: dayjs.Dayjs = dayjs()
+): boolean {
+  if (session.status === 'Completed' || session.status === 'Cancelled') {
+    return true
+  }
+  return hasSessionPassedCutoff(session, now)
+}
+
+/**
+ * Reverse-chronologically sort sessions (most recent date & start time first)
+ */
+export function sortSessionsDescending(sessions: Session[]): Session[] {
+  return [...sessions].sort((a, b) => {
+    const dateTimeA = `${a.date} ${a.startTime || '00:00'}`
+    const dateTimeB = `${b.date} ${b.startTime || '00:00'}`
+    return dateTimeB.localeCompare(dateTimeA)
+  })
+}
+
+/**
+ * Filter sessions by interval: 'today' | 'week' | 'month' | 'history'
+ * Active tabs exclude sessions that have moved into History; History returns newest-first.
+ */
+export function filterSessionsByInterval(
+  sessions: Session[],
+  filter: TimeFilter,
+  now: dayjs.Dayjs = dayjs()
+): Session[] {
+  if (filter === 'history') {
+    return sortSessionsDescending(sessions.filter((s) => isSessionInHistory(s, now)))
+  }
+
+  const today = now.startOf('day')
+  const activeSessions = sessions.filter((s) => !isSessionInHistory(s, now))
 
   switch (filter) {
     case 'today': {
-      return sessions.filter((s) => dayjs(normalizeDate(s.date)).isSame(today, 'day'))
+      return activeSessions.filter((s) => dayjs(normalizeDate(s.date)).isSame(today, 'day'))
     }
     case 'week': {
       const startOfWeek = today.startOf('isoWeek')
       const endOfWeek = today.endOf('isoWeek')
-      return sessions.filter((s) => {
+      return activeSessions.filter((s) => {
         const sessionDate = dayjs(normalizeDate(s.date))
         return (
           sessionDate.isSame(startOfWeek, 'day') ||
@@ -242,10 +312,10 @@ export function filterSessionsByInterval(sessions: Session[], filter: TimeFilter
       })
     }
     case 'month': {
-      return sessions.filter((s) => dayjs(normalizeDate(s.date)).isSame(today, 'month'))
+      return activeSessions.filter((s) => dayjs(normalizeDate(s.date)).isSame(today, 'month'))
     }
     default:
-      return sessions
+      return activeSessions
   }
 }
 

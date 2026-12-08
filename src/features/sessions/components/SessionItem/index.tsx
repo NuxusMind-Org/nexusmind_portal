@@ -4,13 +4,22 @@ import type { Session } from '../../types/session'
 
 interface SessionItemProps {
   session: Session
+  isHistory?: boolean
   onJoinRoom?: (id: string) => void
   onCancelSession?: (id: string) => void
   onViewDetails?: (id: string) => void
 }
 
-export default function SessionItem({ session, onJoinRoom, onCancelSession, onViewDetails }: SessionItemProps) {
+export default function SessionItem({
+  session,
+  isHistory = false,
+  onJoinRoom,
+  onCancelSession,
+  onViewDetails,
+}: SessionItemProps) {
   const { t } = useTranslation()
+  const isTimeExpired =
+    isHistory && session.status !== 'Completed' && session.status !== 'Cancelled'
 
   const getStatusLabel = (status: Session['status']) => {
     switch (status) {
@@ -73,17 +82,26 @@ export default function SessionItem({ session, onJoinRoom, onCancelSession, onVi
 
       {/* Status Pill */}
       <div className="shrink-0 flex items-center gap-2">
-        <span className={`text-[11px] font-bold border px-2.5 py-1 rounded-full flex items-center gap-1.5 uppercase tracking-wider ${getStatusStyles(session.status)}`}>
-          {session.status === 'Waiting' && (
+        <span
+          className={`text-[11px] font-bold border px-2.5 py-1 rounded-full flex items-center gap-1.5 uppercase tracking-wider ${
+            isTimeExpired
+              ? 'text-slate-400 bg-slate-800/60 border-slate-700/50'
+              : getStatusStyles(session.status)
+          }`}
+        >
+          {!isTimeExpired && session.status === 'Waiting' && (
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
           )}
-          {getStatusLabel(session.status)}
+          {isTimeExpired ? t('sessions.expiredBadge') : getStatusLabel(session.status)}
         </span>
       </div>
 
       {/* Action Buttons */}
       <div className="shrink-0 flex items-center gap-3 w-full md:w-auto justify-end border-t md:border-t-0 border-[#222437] pt-3 md:pt-0">
-        {session.status !== 'Completed' && session.status !== 'Cancelled' && session.status !== 'PendingPayment' && (
+        {!isHistory &&
+          session.status !== 'Completed' &&
+          session.status !== 'Cancelled' &&
+          session.status !== 'PendingPayment' && (
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -96,7 +114,7 @@ export default function SessionItem({ session, onJoinRoom, onCancelSession, onVi
           </button>
         )}
         
-        {session.status === 'Completed' && (
+        {(session.status === 'Completed' || isTimeExpired) && (
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -109,7 +127,7 @@ export default function SessionItem({ session, onJoinRoom, onCancelSession, onVi
           </button>
         )}
 
-        {session.status !== 'Completed' && session.status !== 'Cancelled' && (
+        {!isHistory && session.status !== 'Completed' && session.status !== 'Cancelled' && (
           <button
             onClick={(e) => {
               e.stopPropagation()
