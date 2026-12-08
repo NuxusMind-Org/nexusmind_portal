@@ -22,7 +22,8 @@ import type { Psychologist, PsychologistStatus } from '../../types/psychologist'
 import { orgAdminService } from '../../../../api/services/orgAdminService'
 import { useUserStore } from '../../../../store/userStore'
 import type { DoctorResponseDto } from '../../../../types/portalDtos'
-import { getLocalizedTitle } from '../../../../utils/multilingual'
+import { getLocalizedStringList, getLocalizedTitle } from '../../../../utils/multilingual'
+import { resolveMediaUrl } from '../../../../utils/mediaUrl'
 import { DoctorPricesPanel } from '../../components/DoctorPricesPanel'
 
 const STATUS_STYLES: Record<PsychologistStatus, string> = {
@@ -200,7 +201,9 @@ export default function PsychologistsList() {
         : await orgAdminService.getBpmDoctors()
 
       const mapped: Psychologist[] = doctorsList.map((doc, idx) => {
-        const fullName = [doc.name, doc.surname].filter(Boolean).join(' ').trim()
+        const firstName = getLocalizedTitle(doc.name)
+        const lastName = getLocalizedTitle(doc.surname)
+        const fullName = [firstName, lastName].filter(Boolean).join(' ').trim()
         const rawName = fullName || doc.username || `Dr. Mütəxəssis #${doc.id}`
         const initials = rawName
           .split(' ')
@@ -218,14 +221,18 @@ export default function PsychologistsList() {
         ]
         const avatarColor = colorPalettes[idx % colorPalettes.length]
 
-        const majorLabel = doc.major ? getLocalizedTitle(doc.major) : ''
-        const bioLabel = doc.bio ? getLocalizedTitle(doc.bio) : ''
-        const specs = majorLabel
-          ? majorLabel
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : ['Klinik Psixologiya']
+        const majorLabel = getLocalizedTitle(doc.major)
+        const bioLabel = getLocalizedTitle(doc.bio)
+        const localizedSpecs = getLocalizedStringList(doc.specializations)
+        const specs =
+          localizedSpecs.length > 0
+            ? localizedSpecs
+            : majorLabel
+              ? majorLabel
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : ['Klinik Psixologiya']
 
         const prices = Array.isArray(doc.prices) ? doc.prices : []
         const numericAmounts = prices
@@ -242,7 +249,7 @@ export default function PsychologistsList() {
           phone: prices.length > 0 ? `${prices.length} aktiv tarif` : '—',
           avatarInitials: initials || 'DR',
           avatarColor,
-          profileImageUrl: doc.profileImageUrl || undefined,
+          profileImageUrl: resolveMediaUrl(doc.profileImageUrl) || undefined,
           bio: bioLabel || undefined,
           startingPrice,
           status: 'Active' as PsychologistStatus,

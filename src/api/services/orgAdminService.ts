@@ -43,7 +43,7 @@ export const orgAdminService = {
     return normalizeListResponse<PasientRegisterEntity>(response.data)
   },
 
-  getBpmDoctors: async (params?: PageableParams): Promise<DoctorResponseDto[]> => {
+  getBpmDoctors: async (params?: PageableParams & { lang?: string }): Promise<DoctorResponseDto[]> => {
     const response = await api.get<unknown>(API_ENDPOINTS.BPM_ADMIN.DOCTORS, { params })
     return normalizeListResponse<DoctorResponseDto>(response.data)
   },

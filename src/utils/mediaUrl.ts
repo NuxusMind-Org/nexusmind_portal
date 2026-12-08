@@ -57,3 +57,21 @@ export function resolveMediaUrl(rawUrl?: string | null): string {
   const encodedPath = trimmed.split('/').map(encodePathSegmentSafe).join('/')
   return `${API_BASE_URL}/upload/${encodedPath}`
 }
+
+/**
+ * Resolves either a string[] or a legacy single string into a clean array of browser-loadable URLs.
+ */
+export function resolveMediaUrls(rawUrls?: string[] | string | null): string[] {
+  if (!rawUrls) return []
+  const list = Array.isArray(rawUrls) ? rawUrls : [rawUrls]
+  return list
+    .map((entry) => (typeof entry === 'string' ? resolveMediaUrl(entry) : ''))
+    .filter(Boolean)
+}
+
+/**
+ * Returns the first resolved URL from a string[] or legacy single string, or ''.
+ */
+export function getPrimaryMediaUrl(rawUrls?: string[] | string | null): string {
+  return resolveMediaUrls(rawUrls)[0] || ''
+}

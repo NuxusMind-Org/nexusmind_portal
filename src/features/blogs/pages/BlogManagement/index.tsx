@@ -28,7 +28,7 @@ import {
   isTitleValid 
 } from '../../../../utils/multilingual'
 import type { TitleDto, MultilingualContent } from '../../../../utils/multilingual'
-import { resolveMediaUrl } from '../../../../utils/mediaUrl'
+import { getPrimaryMediaUrl, resolveMediaUrl, resolveMediaUrls } from '../../../../utils/mediaUrl'
 
 export default function BlogManagement() {
   const navigate = useNavigate()
@@ -54,7 +54,7 @@ export default function BlogManagement() {
   const [introText, setIntroText] = useState('')
   const [category, setCategory] = useState('')
   const [authorName, setAuthorName] = useState('')
-  const [imageUrl, setImageUrl] = useState('')
+  const [imageUrls, setImageUrls] = useState<string[]>([])
   const [existingImages, setExistingImages] = useState<ImageResponseDto[]>([])
   const [deletedImageIds, setDeletedImageIds] = useState<number[]>([])
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
@@ -99,7 +99,7 @@ export default function BlogManagement() {
     setIntroText('')
     setCategory('Ümumi')
     setAuthorName('NexusMind Redaksiya')
-    setImageUrl('')
+    setImageUrls([])
     setExistingImages([])
     setDeletedImageIds([])
     setPendingFiles([])
@@ -128,7 +128,14 @@ export default function BlogManagement() {
     setIntroText(getLocalizedTitle(item.introText) || '')
     setCategory(item.category || 'Ümumi')
     setAuthorName(item.authorName || 'NexusMind Redaksiya')
-    setImageUrl(item.imageUrl || item.coverImage || '')
+    const existingUrls = resolveMediaUrls(item.imageUrl)
+    setImageUrls(
+      existingUrls.length > 0
+        ? existingUrls
+        : item.coverImage
+          ? resolveMediaUrls(item.coverImage)
+          : []
+    )
     setExistingImages([])
     setDeletedImageIds([])
     setPendingFiles([])
@@ -257,7 +264,7 @@ export default function BlogManagement() {
       shortDescription: shortDescDto,
       introText: introTextDto,
       sections: allSections,
-      imageUrl: imageUrl.trim() || undefined,
+      imageUrl: imageUrls.length > 0 ? imageUrls : undefined,
       category: category.trim() || 'Ümumi',
       authorName: authorName.trim() || 'NexusMind Redaksiya',
       metaTitle: metaTitle.trim() || undefined,
@@ -285,10 +292,14 @@ export default function BlogManagement() {
             deletedImageIds,
             pendingFiles,
           })
-          const primaryImageUrl = syncedImages[0]?.url
-          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+          const syncedUrls = syncedImages.map((img) => img.url).filter(Boolean)
+          const prevUrls = payload.imageUrl ?? []
+          const urlsChanged =
+            syncedUrls.length !== prevUrls.length ||
+            syncedUrls.some((url, idx) => url !== prevUrls[idx])
+          if (urlsChanged) {
             await contentService
-              .updateBlog(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .updateBlog(ownerId, { ...payload, imageUrl: syncedUrls })
               .catch(() => null)
           }
         } catch (imgErr) {
@@ -437,7 +448,7 @@ export default function BlogManagement() {
         /* LIVE BLOG FEED VIEW */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredItems.map((item) => {
-            const displayImg = resolveMediaUrl(item.imageUrl || item.coverImage)
+            const displayImg = getPrimaryMediaUrl(item.imageUrl) || resolveMediaUrl(item.coverImage)
             const sectionCount = item.sections ? item.sections.length : 0
 
             return (
@@ -634,10 +645,10 @@ export default function BlogManagement() {
             {/* Modal Body */}
             <div className="p-6 sm:p-8 overflow-y-auto space-y-6">
               {/* Cover Image */}
-              {resolveMediaUrl(viewingItem.imageUrl || viewingItem.coverImage) && (
+              {(getPrimaryMediaUrl(viewingItem.imageUrl) || resolveMediaUrl(viewingItem.coverImage)) && (
                 <div className="w-full h-80 rounded-xl overflow-hidden bg-[#0d0e17] border border-[#222437]">
                   <img
-                    src={resolveMediaUrl(viewingItem.imageUrl || viewingItem.coverImage)}
+                    src={getPrimaryMediaUrl(viewingItem.imageUrl) || resolveMediaUrl(viewingItem.coverImage)}
                     alt={getLocalizedTitle(viewingItem.title)}
                     className="w-full h-full object-cover"
                   />

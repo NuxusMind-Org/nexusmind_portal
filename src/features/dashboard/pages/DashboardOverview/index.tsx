@@ -40,7 +40,7 @@ import {
   isTitleValid 
 } from '../../../../utils/multilingual'
 import type { TitleDto, MultilingualContent } from '../../../../utils/multilingual'
-import { resolveMediaUrl } from '../../../../utils/mediaUrl'
+import { getPrimaryMediaUrl, resolveMediaUrl, resolveMediaUrls } from '../../../../utils/mediaUrl'
 
 export default function DashboardOverview() {
   const profile = useUserStore((state) => state.profile)
@@ -73,6 +73,7 @@ export default function DashboardOverview() {
   const [formAuthor, setFormAuthor] = useState('')
   const [formQuote, setFormQuote] = useState('')
   const [formImageUrl, setFormImageUrl] = useState('')
+  const [formImageUrls, setFormImageUrls] = useState<string[]>([])
   const [existingImages, setExistingImages] = useState<ImageResponseDto[]>([])
   const [deletedImageIds, setDeletedImageIds] = useState<number[]>([])
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
@@ -132,6 +133,7 @@ export default function DashboardOverview() {
   }, [profile?.role, navigate])
 
   const resetImageState = () => {
+    setFormImageUrls([])
     setExistingImages([])
     setDeletedImageIds([])
     setPendingFiles([])
@@ -246,7 +248,8 @@ export default function DashboardOverview() {
       setFormContent(primaryText)
       setFormCategory(item.category || 'Ümumi')
       setFormQuote(item.quote || '')
-      setFormImageUrl(item.imageUrl || '')
+      setFormImageUrl(getPrimaryMediaUrl(item.imageUrl))
+      setFormImageUrls(resolveMediaUrls(item.imageUrl))
       setFormStatus(item.status || 'PUBLISHED')
       setFormReadTime(item.readTimeMinutes || 5)
       setFormMetaTitle(item.metaTitle || '')
@@ -269,6 +272,7 @@ export default function DashboardOverview() {
       setFormCategory(item.category || 'Psixologiya')
       setFormQuote(item.quote || '')
       setFormImageUrl(item.imageUrl || '')
+      setFormImageUrls([])
       setFormStatus(item.status || 'PUBLISHED')
       setFormDoctorId(item.doctorId || '')
       setFormSchemaMarkup(item.schemaMarkup || '')
@@ -285,7 +289,9 @@ export default function DashboardOverview() {
       setFormContent(primaryText)
       setFormAuthor(item.authorName || 'NexusMind Redaksiya')
       setFormCategory(item.category || 'Ümumi')
-      setFormImageUrl(item.imageUrl || item.coverImage || '')
+      const blogUrls = resolveMediaUrls(item.imageUrl)
+      setFormImageUrl(blogUrls[0] || item.coverImage || '')
+      setFormImageUrls(blogUrls.length > 0 ? blogUrls : item.coverImage ? resolveMediaUrls(item.coverImage) : [])
       setFormMetaTitle(item.metaTitle || '')
       setFormMetaDesc(getLocalizedTitle(item.metaDescription, 'az') || '')
       setFormSlug(item.slug || '')
@@ -367,6 +373,13 @@ export default function DashboardOverview() {
       .map((k) => k.trim())
       .filter((k) => k.length > 0)
 
+    const initialXeberImageUrls =
+      formImageUrls.length > 0
+        ? formImageUrls
+        : formImageUrl.trim()
+          ? [formImageUrl.trim()]
+          : undefined
+
     const payload: XeberRequestDto = {
       title: completeTitle,
       shortDescription: shortDescDto,
@@ -374,7 +387,7 @@ export default function DashboardOverview() {
       sections: mainText ? [{ title: completeTitle, text: contentDto }] : undefined,
       quote: formQuote.trim() || undefined,
       category: formCategory.trim() || 'Ümumi',
-      imageUrl: formImageUrl.trim() || undefined,
+      imageUrl: initialXeberImageUrls,
       readTimeMinutes: Number(formReadTime) || 5,
       status: formStatus,
       content: mainText,
@@ -401,10 +414,14 @@ export default function DashboardOverview() {
             deletedImageIds,
             pendingFiles,
           })
-          const primaryImageUrl = syncedImages[0]?.url
-          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+          const syncedUrls = syncedImages.map((img) => img.url).filter(Boolean)
+          const prevUrls = payload.imageUrl ?? []
+          const urlsChanged =
+            syncedUrls.length !== prevUrls.length ||
+            syncedUrls.some((url, idx) => url !== prevUrls[idx])
+          if (urlsChanged) {
             await contentService
-              .updateXeber(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .updateXeber(ownerId, { ...payload, imageUrl: syncedUrls })
               .catch(() => null)
           }
         } catch (imgErr) {
@@ -559,6 +576,13 @@ export default function DashboardOverview() {
       .map((k) => k.trim())
       .filter((k) => k.length > 0)
 
+    const initialBlogImageUrls =
+      formImageUrls.length > 0
+        ? formImageUrls
+        : formImageUrl.trim()
+          ? [formImageUrl.trim()]
+          : undefined
+
     const payload: BlogRequest = {
       title: completeTitle,
       shortDescription: shortDescDto,
@@ -566,7 +590,7 @@ export default function DashboardOverview() {
       sections: mainText ? [{ title: completeTitle, text: contentDto }] : undefined,
       category: formCategory.trim() || 'Ümumi',
       authorName: formAuthor.trim() || 'NexusMind Redaksiya',
-      imageUrl: formImageUrl.trim() || undefined,
+      imageUrl: initialBlogImageUrls,
       metaTitle: formMetaTitle.trim() || undefined,
       metaDescription: formMetaDesc.trim() ? {
         az: formMetaDesc.trim(),
@@ -594,10 +618,14 @@ export default function DashboardOverview() {
             deletedImageIds,
             pendingFiles,
           })
-          const primaryImageUrl = syncedImages[0]?.url
-          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+          const syncedUrls = syncedImages.map((img) => img.url).filter(Boolean)
+          const prevUrls = payload.imageUrl ?? []
+          const urlsChanged =
+            syncedUrls.length !== prevUrls.length ||
+            syncedUrls.some((url, idx) => url !== prevUrls[idx])
+          if (urlsChanged) {
             await contentService
-              .updateBlog(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .updateBlog(ownerId, { ...payload, imageUrl: syncedUrls })
               .catch(() => null)
           }
         } catch (imgErr) {

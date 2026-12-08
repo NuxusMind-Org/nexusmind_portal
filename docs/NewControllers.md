@@ -1363,6 +1363,123 @@
                 }
             }
         },
+        "/images/{ownerType}/{ownerId}": {
+            "get": {
+                "tags": [
+                    "image-controller"
+                ],
+                "operationId": "list",
+                "parameters": [
+                    {
+                        "name": "ownerType",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "NEWS",
+                                "ARTICLE",
+                                "BLOG",
+                                "JOURNAL",
+                                "GALLERY"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "ownerId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ContentImage"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "image-controller"
+                ],
+                "operationId": "upload",
+                "parameters": [
+                    {
+                        "name": "ownerType",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "NEWS",
+                                "ARTICLE",
+                                "BLOG",
+                                "JOURNAL",
+                                "GALLERY"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "ownerId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "files": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "format": "binary"
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "files"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ContentImage"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/gallery": {
             "get": {
                 "tags": [
@@ -2081,6 +2198,40 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/AppointmentDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/appointments/{id}/vr/token": {
+            "post": {
+                "tags": [
+                    "appointment-controller"
+                ],
+                "operationId": "getVrToken",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -2929,12 +3080,12 @@
                 }
             }
         },
-        "/search/journal": {
+        "/search": {
             "get": {
                 "tags": [
                     "search-controller"
                 ],
-                "operationId": "searchJournal",
+                "operationId": "search_2",
                 "parameters": [
                     {
                         "name": "q",
@@ -2943,6 +3094,33 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "lang",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "az"
+                        }
+                    },
+                    {
+                        "name": "types",
+                        "in": "query",
+                        "description": "Vergüllə. Boş buraxsan default tiplər axtarılır. /search/types ilə bax",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "description": "Vergüllə. Boş buraxsan default tiplər axtarılır. /search/types ilə bax",
+                            "example": "content,doctors",
+                            "items": {
+                                "type": "string",
+                                "description": "Vergüllə. Boş buraxsan default tiplər axtarılır. /search/types ilə bax",
+                                "example": "content,doctors"
+                            },
+                            "uniqueItems": true
+                        },
+                        "example": "content,doctors"
                     },
                     {
                         "name": "page",
@@ -2971,10 +3149,7 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/JournalEntryResponse"
-                                    }
+                                    "$ref": "#/components/schemas/UniversalSearchResponse"
                                 }
                             }
                         }
@@ -2982,31 +3157,12 @@
                 }
             }
         },
-        "/search/doctors": {
+        "/search/types": {
             "get": {
                 "tags": [
                     "search-controller"
                 ],
-                "operationId": "searchDoctors",
-                "parameters": [
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "lang",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "az"
-                        }
-                    }
-                ],
+                "operationId": "types",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -3015,70 +3171,9 @@
                                 "schema": {
                                     "type": "array",
                                     "items": {
-                                        "$ref": "#/components/schemas/DoctorSearchResult"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/search/content": {
-            "get": {
-                "tags": [
-                    "search-controller"
-                ],
-                "operationId": "searchContent",
-                "parameters": [
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "lang",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "az"
-                        }
-                    },
-                    {
-                        "name": "page",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "integer",
-                            "format": "int32",
-                            "default": 0
-                        }
-                    },
-                    {
-                        "name": "size",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "integer",
-                            "format": "int32",
-                            "default": 10
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "*/*": {
-                                "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/ContentSearchResult"
-                                    }
+                                        "type": "string"
+                                    },
+                                    "uniqueItems": true
                                 }
                             }
                         }
@@ -3197,7 +3292,7 @@
                 "tags": [
                     "article-controller"
                 ],
-                "operationId": "search_2",
+                "operationId": "search_3",
                 "parameters": [
                     {
                         "name": "keyword",
@@ -3636,6 +3731,16 @@
                     "bpm-controller"
                 ],
                 "operationId": "getDoctors",
+                "parameters": [
+                    {
+                        "name": "lang",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -3658,7 +3763,7 @@
                 "tags": [
                     "blog-controller"
                 ],
-                "operationId": "search_3",
+                "operationId": "search_4",
                 "parameters": [
                     {
                         "name": "keyword",
@@ -3856,6 +3961,60 @@
                 }
             }
         },
+        "/api/vr/sessions/{appointmentId}": {
+            "get": {
+                "tags": [
+                    "vr-rest-controller"
+                ],
+                "operationId": "session",
+                "parameters": [
+                    {
+                        "name": "appointmentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionInfo"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/vr/rooms": {
+            "get": {
+                "tags": [
+                    "vr-rest-controller"
+                ],
+                "operationId": "rooms",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/RoomInfo"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/notifications/templates": {
             "get": {
                 "tags": [
@@ -3918,6 +4077,30 @@
                 "parameters": [
                     {
                         "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/images/{imageId}": {
+            "delete": {
+                "tags": [
+                    "image-controller"
+                ],
+                "operationId": "delete_8",
+                "parameters": [
+                    {
+                        "name": "imageId",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -4002,7 +4185,10 @@
                         "type": "string"
                     },
                     "imageUrl": {
-                        "type": "string"
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     },
                     "category": {
                         "type": "string"
@@ -4085,7 +4271,10 @@
                         "type": "string"
                     },
                     "imageUrl": {
-                        "type": "string"
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     },
                     "category": {
                         "type": "string"
@@ -4747,7 +4936,10 @@
                         }
                     },
                     "imageUrl": {
-                        "type": "string"
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     },
                     "category": {
                         "type": "string"
@@ -4816,7 +5008,10 @@
                         }
                     },
                     "imageUrl": {
-                        "type": "string"
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     },
                     "category": {
                         "type": "string"
@@ -4870,10 +5065,6 @@
             "PasientRegisterDto": {
                 "type": "object",
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
                     "name": {
                         "type": "string"
                     },
@@ -5142,6 +5333,40 @@
                         "format": "date-time"
                     },
                     "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "ContentImage": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "ownerType": {
+                        "type": "string",
+                        "enum": [
+                            "NEWS",
+                            "ARTICLE",
+                            "BLOG",
+                            "JOURNAL",
+                            "GALLERY"
+                        ]
+                    },
+                    "ownerId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "url": {
+                        "type": "string"
+                    },
+                    "sortOrder": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "createdAt": {
                         "type": "string",
                         "format": "date-time"
                     }
@@ -5797,33 +6022,20 @@
                     }
                 }
             },
-            "DoctorSearchResult": {
+            "UniversalSearchResponse": {
                 "type": "object",
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
-                    "fullName": {
+                    "query": {
                         "type": "string"
                     },
-                    "bio": {
-                        "type": "string"
-                    }
-                }
-            },
-            "ContentSearchResult": {
-                "type": "object",
-                "properties": {
-                    "type": {
-                        "type": "string"
-                    },
-                    "id": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
-                    "title": {
-                        "type": "string"
+                    "results": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "object"
+                            }
+                        }
                     }
                 }
             },
@@ -5909,10 +6121,16 @@
                         "format": "int64"
                     },
                     "name": {
-                        "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "surname": {
-                        "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "username": {
                         "type": "string"
@@ -5920,11 +6138,65 @@
                     "profileImageUrl": {
                         "type": "string"
                     },
+                    "title": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
                     "bio": {
-                        "$ref": "#/components/schemas/TitleDto"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "major": {
-                        "$ref": "#/components/schemas/TitleDto"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "university": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "education": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "languages": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "specializations": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "certificates": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "prices": {
                         "type": "array",
@@ -6083,51 +6355,88 @@
                         "type": "string"
                     },
                     "fullName": {
-                        "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "name": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "surname": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "title": {
-                        "$ref": "#/components/schemas/TitleDto"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
-                    "price": {
-                        "type": "number",
-                        "format": "double"
+                    "major": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "university": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "bio": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "experienceYear": {
                         "type": "integer",
                         "format": "int32"
                     },
-                    "rating": {
-                        "type": "number",
-                        "format": "double"
-                    },
-                    "bio": {
-                        "$ref": "#/components/schemas/TitleDto"
-                    },
                     "imageUrl": {
                         "type": "string"
                     },
                     "languages": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     },
                     "education": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     },
                     "certificates": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     },
                     "specializations": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     },
                     "trainings": {
@@ -6285,22 +6594,43 @@
                         "type": "string"
                     },
                     "name": {
-                        "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "surname": {
-                        "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
-                    "university": {
-                        "type": "string"
+                    "title": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "major": {
-                        "$ref": "#/components/schemas/TitleDto"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "university": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "bio": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "imageURl": {
                         "type": "string"
-                    },
-                    "bio": {
-                        "$ref": "#/components/schemas/TitleDto"
                     },
                     "experienceYear": {
                         "type": "integer",
@@ -6326,21 +6656,39 @@
                         ]
                     },
                     "languages": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     },
                     "education": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "certificates": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     },
                     "specializations": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     },
                     "trainings": {
@@ -6463,6 +6811,13 @@
                             "RU"
                         ]
                     },
+                    "gender": {
+                        "type": "string",
+                        "enum": [
+                            "MALE",
+                            "FEMALE"
+                        ]
+                    },
                     "twoFactorEnabled": {
                         "type": "boolean"
                     },
@@ -6568,6 +6923,108 @@
                     "monthCount": {
                         "type": "integer",
                         "format": "int64"
+                    }
+                }
+            },
+            "SessionInfo": {
+                "type": "object",
+                "properties": {
+                    "appointmentId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "livekitRoomName": {
+                        "type": "string"
+                    },
+                    "appointmentStatus": {
+                        "type": "string"
+                    },
+                    "callSessionStatus": {
+                        "type": "string"
+                    },
+                    "plannedMinutes": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "extraMinutes": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "endedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "durationSeconds": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "ParticipantInfo": {
+                "type": "object",
+                "properties": {
+                    "userId": {
+                        "type": "string"
+                    },
+                    "role": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "ready": {
+                        "type": "boolean"
+                    },
+                    "micEnabled": {
+                        "type": "boolean"
+                    },
+                    "gender": {
+                        "type": "string"
+                    }
+                }
+            },
+            "RoomInfo": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "type": "string"
+                    },
+                    "livekitRoomName": {
+                        "type": "string"
+                    },
+                    "appointmentStatus": {
+                        "type": "string"
+                    },
+                    "callSessionStatus": {
+                        "type": "string"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "participantCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "patientReady": {
+                        "type": "boolean"
+                    },
+                    "participants": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ParticipantInfo"
+                        }
+                    },
+                    "environment": {
+                        "type": "string"
                     }
                 }
             }

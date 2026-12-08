@@ -1,6 +1,6 @@
 import api from '../axios'
 import { API_ENDPOINTS } from '../endpoints'
-import { resolveMediaUrl } from '../../utils/mediaUrl'
+import { resolveMediaUrl, resolveMediaUrls } from '../../utils/mediaUrl'
 import type {
   XeberRequestDto,
   XeberResponseDto,
@@ -38,9 +38,10 @@ function normalizePageResponse<T>(page: Page<T>, normalizer: (item: T) => T): Pa
 
 function normalizeXeber(item: XeberResponseDto): XeberResponseDto {
   if (!item) return item
+  const resolvedImages = resolveMediaUrls(item.imageUrl)
   return {
     ...item,
-    imageUrl: resolveMediaUrl(item.imageUrl) || undefined,
+    imageUrl: resolvedImages.length > 0 ? resolvedImages : undefined,
   }
 }
 
@@ -54,9 +55,10 @@ function normalizeMeqale(item: MeqaleResponseDto): MeqaleResponseDto {
 
 function normalizeBlog(item: BlogResponse): BlogResponse {
   if (!item) return item
+  const resolvedImages = resolveMediaUrls(item.imageUrl)
   return {
     ...item,
-    imageUrl: resolveMediaUrl(item.imageUrl) || undefined,
+    imageUrl: resolvedImages.length > 0 ? resolvedImages : undefined,
     coverImage: resolveMediaUrl(item.coverImage) || undefined,
   }
 }

@@ -1,42 +1,44 @@
 import api from '../axios'
 import { API_ENDPOINTS } from '../endpoints'
-import type {
-  JournalEntryResponse,
-  DoctorSearchResult,
-  ContentSearchResult,
-} from '../../types/portalDtos'
+import type { UniversalSearchResponse } from '../../types/portalDtos'
+
+export interface UniversalSearchParams {
+  q: string
+  lang?: string
+  types?: string[]
+  page?: number
+  size?: number
+}
 
 export const searchService = {
-  // Search journal entries (GET /search/journal?q&page&size)
-  searchJournal: async (
-    q: string,
-    page: number = 0,
-    size: number = 10
-  ): Promise<JournalEntryResponse[]> => {
-    const response = await api.get<JournalEntryResponse[]>(API_ENDPOINTS.SEARCH.JOURNAL, {
-      params: { q, page, size },
+  // Universal search (GET /search?q&lang&types&page&size)
+  // `types` is serialized comma-separated per OpenAPI spec (e.g. "content,doctors").
+  search: async ({
+    q,
+    lang = 'az',
+    types,
+    page = 0,
+    size = 10,
+  }: UniversalSearchParams): Promise<UniversalSearchResponse> => {
+    const queryParams: Record<string, string | number> = {
+      q,
+      lang,
+      page,
+      size,
+    }
+    if (types && types.length > 0) {
+      queryParams.types = types.join(',')
+    }
+
+    const response = await api.get<UniversalSearchResponse>(API_ENDPOINTS.SEARCH.BASE, {
+      params: queryParams,
     })
-    return Array.isArray(response.data) ? response.data : []
+    return response.data ?? { query: q, results: {} }
   },
 
-  // Search doctors (GET /search/doctors?q&lang)
-  searchDoctors: async (q: string, lang: string = 'az'): Promise<DoctorSearchResult[]> => {
-    const response = await api.get<DoctorSearchResult[]>(API_ENDPOINTS.SEARCH.DOCTORS, {
-      params: { q, lang },
-    })
-    return Array.isArray(response.data) ? response.data : []
-  },
-
-  // Search content across news, articles, blogs (GET /search/content?q&lang&page&size)
-  searchContent: async (
-    q: string,
-    lang: string = 'az',
-    page: number = 0,
-    size: number = 10
-  ): Promise<ContentSearchResult[]> => {
-    const response = await api.get<ContentSearchResult[]>(API_ENDPOINTS.SEARCH.CONTENT, {
-      params: { q, lang, page, size },
-    })
+  // List available search types (GET /search/types)
+  getTypes: async (): Promise<string[]> => {
+    const response = await api.get<string[]>(API_ENDPOINTS.SEARCH.TYPES)
     return Array.isArray(response.data) ? response.data : []
   },
 }

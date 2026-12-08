@@ -93,7 +93,8 @@ export default function BlogPreview() {
     )
   }
 
-  const displayImage = item.imageUrl || item.coverImage
+  const displayImage =
+    item.imageUrl && item.imageUrl.length > 0 ? item.imageUrl : item.coverImage
   const localizedTitle = getLocalizedTitle(item.title)
 
   return (

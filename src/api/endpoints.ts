@@ -142,9 +142,8 @@ export const API_ENDPOINTS = {
     TEMPLATES: '/api/notifications/templates',
   },
   SEARCH: {
-    JOURNAL: '/search/journal',
-    DOCTORS: '/search/doctors',
-    CONTENT: '/search/content',
+    BASE: '/search',
+    TYPES: '/search/types',
   },
   WEBHOOKS: {
     LIVEKIT: '/api/webhooks/livekit',

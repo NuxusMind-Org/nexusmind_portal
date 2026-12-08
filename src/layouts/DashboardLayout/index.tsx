@@ -23,9 +23,29 @@ import { useUserStore } from '../../store/userStore'
 import { useAuthStore } from '../../store/authStore'
 import { useSidebarStore } from '../../store/sidebarStore'
 import { authService, searchService } from '../../api'
-import type { ContentSearchResult, DoctorSearchResult } from '../../types/portalDtos'
+import { getLocalizedTitle } from '../../utils/multilingual'
 import { getInitialRouteForRole } from '../../utils/navigation'
 import nexusMindLogo from '@/assets/UpdatedNexusMindNavbarLogo.svg'
+
+interface DoctorSearchHit {
+  id: number | string
+  fullName: string
+  bio?: string
+}
+
+interface ContentSearchHit {
+  id: number | string
+  type: string
+  title: string
+}
+
+function asLocalizedText(value: unknown, lang: string = 'az'): string {
+  if (typeof value === 'string') return value.trim()
+  if (value && typeof value === 'object') {
+    return getLocalizedTitle(value as Record<string, string>, lang)
+  }
+  return ''
+}
 
 export default function DashboardLayout() {
   const profile = useUserStore((state) => state.profile)
@@ -35,12 +55,12 @@ export default function DashboardLayout() {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
-  // Global search state (search-controller: /search/doctors & /search/content)
+  // Global search state (search-controller: GET /search)
   const [globalQuery, setGlobalQuery] = useState('')
   const [isSearching, setIsSearching] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [doctorHits, setDoctorHits] = useState<DoctorSearchResult[]>([])
-  const [contentHits, setContentHits] = useState<ContentSearchResult[]>([])
+  const [doctorHits, setDoctorHits] = useState<DoctorSearchHit[]>([])
+  const [contentHits, setContentHits] = useState<ContentSearchHit[]>([])
   const searchBoxRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -51,14 +71,67 @@ export default function DashboardLayout() {
     let active = true
     const timer = setTimeout(async () => {
       setIsSearching(true)
-      const [docsRes, contentRes] = await Promise.allSettled([
-        searchService.searchDoctors(trimmed, 'az'),
-        searchService.searchContent(trimmed, 'az', 0, 5),
-      ])
-      if (!active) return
-      setDoctorHits(docsRes.status === 'fulfilled' ? docsRes.value.slice(0, 5) : [])
-      setContentHits(contentRes.status === 'fulfilled' ? contentRes.value.slice(0, 5) : [])
-      setIsSearching(false)
+      try {
+        const res = await searchService.search({
+          q: trimmed,
+          lang: 'az',
+          types: ['doctors', 'content'],
+          page: 0,
+          size: 5,
+        })
+        if (!active) return
+
+        const results = res.results ?? {}
+
+        const rawDoctors = [
+          ...(Array.isArray(results.doctors) ? results.doctors : []),
+          ...(Array.isArray(results.doctor) ? results.doctor : []),
+        ]
+        const mappedDoctors: DoctorSearchHit[] = rawDoctors
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+          .slice(0, 5)
+          .map((doc, idx) => {
+            const id = (doc.id as number | string | undefined) ?? idx
+            const explicitFull = asLocalizedText(doc.fullName, 'az')
+            const combined = [asLocalizedText(doc.name, 'az'), asLocalizedText(doc.surname, 'az')]
+              .filter(Boolean)
+              .join(' ')
+            const fullName = explicitFull || combined || `Həkim #${id}`
+            const bio = asLocalizedText(doc.bio, 'az') || undefined
+            return { id, fullName, bio }
+          })
+
+        const contentBuckets: Array<{ bucket: string; items: unknown[] }> = [
+          { bucket: 'content', items: Array.isArray(results.content) ? results.content : [] },
+          { bucket: 'news', items: Array.isArray(results.news) ? results.news : [] },
+          { bucket: 'xeber', items: Array.isArray(results.xeber) ? results.xeber : [] },
+          { bucket: 'articles', items: Array.isArray(results.articles) ? results.articles : [] },
+          { bucket: 'meqale', items: Array.isArray(results.meqale) ? results.meqale : [] },
+          { bucket: 'blogs', items: Array.isArray(results.blogs) ? results.blogs : [] },
+          { bucket: 'blog', items: Array.isArray(results.blog) ? results.blog : [] },
+        ]
+        const mappedContent: ContentSearchHit[] = []
+        for (const { bucket, items } of contentBuckets) {
+          for (const raw of items) {
+            if (!raw || typeof raw !== 'object') continue
+            const rec = raw as Record<string, unknown>
+            const id = rec.id as number | string | undefined
+            if (id === undefined || id === null) continue
+            const type = typeof rec.type === 'string' && rec.type.trim() ? rec.type.trim() : bucket
+            const title = asLocalizedText(rec.title, 'az') || `#${id}`
+            mappedContent.push({ id, type, title })
+          }
+        }
+
+        setDoctorHits(mappedDoctors)
+        setContentHits(mappedContent.slice(0, 5))
+      } catch {
+        if (!active) return
+        setDoctorHits([])
+        setContentHits([])
+      } finally {
+        if (active) setIsSearching(false)
+      }
     }, 350)
     return () => {
       active = false

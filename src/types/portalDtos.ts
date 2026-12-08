@@ -108,6 +108,9 @@ export interface TitleDto {
   ru: string
 }
 
+export type LocalizedStringMap = Record<string, string>
+export type LocalizedStringListMap = Record<string, string[]>
+
 // Content DTOs (Xeber, Meqale, Blog, Gallery)
 export interface ContentSection {
   title?: TitleDto | string
@@ -175,7 +178,7 @@ export interface XeberRequestDto {
   sections?: XeberSectionRequestDto[]
   quote?: string
   quoteAuthor?: string
-  imageUrl?: string
+  imageUrl?: string[]
   category?: string
   readTimeMinutes?: number
   status?: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | string
@@ -196,7 +199,7 @@ export interface XeberResponseDto {
   quote?: string
   quoteAuthor?: string
   keywords?: string
-  imageUrl?: string
+  imageUrl?: string[]
   category?: string
   readTimeMinutes?: number
   viewCount?: number
@@ -261,7 +264,7 @@ export interface BlogRequest {
   shortDescription?: TitleDto | string
   introText?: TitleDto | string
   sections?: ContentSection[] | BlogSectionRequest[]
-  imageUrl?: string
+  imageUrl?: string[]
   coverImage?: string
   category?: string
   authorName?: string
@@ -283,7 +286,7 @@ export interface BlogResponse {
   shortDescription?: TitleDto | string
   introText?: TitleDto | string
   sections?: BlogSectionResponse[] | ContentSection[]
-  imageUrl?: string
+  imageUrl?: string[]
   coverImage?: string
   category?: string
   authorName?: string
@@ -438,32 +441,40 @@ export interface DoctorPriceEntity extends DoctorPriceRequest {
 
 export interface DoctorResponseDto {
   id: number
-  name?: string
-  surname?: string
+  name?: LocalizedStringMap | string
+  surname?: LocalizedStringMap | string
   username?: string
   profileImageUrl?: string
-  bio?: TitleDto
-  major?: TitleDto
+  title?: LocalizedStringMap | string
+  bio?: LocalizedStringMap | string
+  major?: LocalizedStringMap | string
+  university?: LocalizedStringMap | string
+  education?: LocalizedStringListMap | string[]
+  languages?: LocalizedStringListMap | string[]
+  specializations?: LocalizedStringListMap | string[]
+  certificates?: LocalizedStringListMap | string[]
   prices?: DoctorPriceDto[]
 }
 
 export interface DoctorEntity {
   id: number
   username?: string
-  name?: string
-  surname?: string
-  university?: string
+  name?: LocalizedStringMap | string
+  surname?: LocalizedStringMap | string
+  title?: LocalizedStringMap | string
+  major?: LocalizedStringMap | string
+  university?: LocalizedStringMap | string
+  bio?: LocalizedStringMap | string
   imageURl?: string
+  experienceYear?: number
   profileImageUrl?: string
   email?: string
   password?: string
-  major?: TitleDto
-  bio?: TitleDto
-  experienceYear?: number
   role?: BackendRole
-  languages?: string[]
-  education?: string[]
-  specializations?: string[]
+  languages?: LocalizedStringListMap | string[]
+  education?: LocalizedStringListMap | string[]
+  certificates?: LocalizedStringListMap | string[]
+  specializations?: LocalizedStringListMap | string[]
   trainings?: string[]
   prices?: DoctorPriceEntity[]
 }
@@ -510,7 +521,6 @@ export interface PatientDto {
 }
 
 export interface PasientRegisterDto {
-  id?: number
   name?: string
   surname?: string
   fullName?: string
@@ -541,6 +551,7 @@ export interface PasientRegisterEntity {
   registrationImageUrl?: string
   status?: ProfileStatus | string
   language?: ProfileLanguage | string
+  gender?: 'MALE' | 'FEMALE'
   twoFactorEnabled?: boolean
   appointments?: AppointmentEntity[]
   verified?: boolean
@@ -563,29 +574,19 @@ export interface PasientResponseDto {
 export interface DoctorDto {
   id: number
   username?: string
-  fullName?: string
-  name?: string
-  email?: string
-  specialization?: string
-  specializations?: string[]
-  title?: TitleDto
-  price?: number
+  fullName?: LocalizedStringMap | string
+  name?: LocalizedStringMap | string
+  surname?: LocalizedStringMap | string
+  title?: LocalizedStringMap | string
+  major?: LocalizedStringMap | string
+  university?: LocalizedStringMap | string
+  bio?: LocalizedStringMap | string
   experienceYear?: number
-  rating?: number
-  bio?: TitleDto
   imageUrl?: string
-  avatarUrl?: string
-  status?: string
-  phone?: string
-  licenseNumber?: string
-  patientCount?: number
-  sessionCount?: number
-  satisfactionRate?: number
-  nextAvailability?: string
-  joinedDate?: string
-  languages?: string[]
-  education?: string[]
-  certificates?: string[]
+  languages?: LocalizedStringListMap | string[]
+  education?: LocalizedStringListMap | string[]
+  certificates?: LocalizedStringListMap | string[]
+  specializations?: LocalizedStringListMap | string[]
   trainings?: string[]
   /** Present on DoctorResponseDto (/nexusmind/doctors, /bpm/doctors, /doctors/doctors) */
   prices?: Array<DoctorPriceDto & { id?: number }>
@@ -895,16 +896,9 @@ export interface EmailNotificationResponse {
 }
 
 // Search DTOs (search-controller)
-export interface DoctorSearchResult {
-  id: number
-  fullName?: string
-  bio?: string
-}
-
-export interface ContentSearchResult {
-  type: string
-  id: number
-  title: string
+export interface UniversalSearchResponse {
+  query?: string
+  results?: Record<string, Array<Record<string, unknown>>>
 }
 
 export type FileUploadRawResponse = string

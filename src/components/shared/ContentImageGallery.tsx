@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react'
 import type { ImageResponseDto } from '../../types/portalDtos'
-import { resolveMediaUrl } from '../../utils/mediaUrl'
+import { resolveMediaUrl, resolveMediaUrls } from '../../utils/mediaUrl'
 
 export interface ContentImageGalleryProps {
   images?: ImageResponseDto[]
-  fallbackUrl?: string
+  fallbackUrl?: string | string[]
   title: string
   accentColor?: 'violet' | 'indigo' | 'purple' | 'emerald' | 'blue'
   emptyIcon?: React.ReactNode
@@ -34,9 +34,9 @@ export const ContentImageGallery: React.FC<ContentImageGalleryProps> = ({
         .filter((item) => Boolean(item.url))
       if (resolved.length > 0) return resolved
     }
-    const resolvedFallback = resolveMediaUrl(fallbackUrl)
-    if (resolvedFallback) {
-      return [{ id: 'fallback', url: resolvedFallback }]
+    const resolvedFallbacks = resolveMediaUrls(fallbackUrl)
+    if (resolvedFallbacks.length > 0) {
+      return resolvedFallbacks.map((url, idx) => ({ id: `fallback-${idx}`, url }))
     }
     return []
   }, [images, fallbackUrl])

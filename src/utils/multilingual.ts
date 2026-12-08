@@ -16,24 +16,70 @@ export const SUPPORTED_LANGUAGES: { code: SupportedLanguage; label: string; flag
 ]
 
 /**
- * Safely extracts a localized string from a TitleDto or string.
- * Falls back across preferredLang -> az -> en -> ru -> ''
+ * Safely extracts a localized string from a TitleDto, generic Record<string, string>, or string.
+ * Falls back across preferredLang -> az -> en -> ru -> first non-empty map entry -> ''
  */
 export function getLocalizedTitle(
-  title: TitleDto | string | undefined | null,
+  title: TitleDto | Record<string, string> | string | undefined | null,
   preferredLang: string = 'az'
 ): string {
   if (!title) return ''
-  if (typeof title === 'string') return title
-  
-  const langKey = preferredLang.toLowerCase() as keyof TitleDto
-  if (title[langKey] && title[langKey].trim()) {
-    return title[langKey].trim()
+  if (typeof title === 'string') return title.trim()
+
+  const map = title as Record<string, string | undefined>
+  const langKey = preferredLang.toLowerCase()
+  if (typeof map[langKey] === 'string' && map[langKey].trim()) {
+    return map[langKey].trim()
   }
-  if (title.az && title.az.trim()) return title.az.trim()
-  if (title.en && title.en.trim()) return title.en.trim()
-  if (title.ru && title.ru.trim()) return title.ru.trim()
+  if (typeof map.az === 'string' && map.az.trim()) return map.az.trim()
+  if (typeof map.en === 'string' && map.en.trim()) return map.en.trim()
+  if (typeof map.ru === 'string' && map.ru.trim()) return map.ru.trim()
+
+  for (const val of Object.values(map)) {
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim()
+    }
+  }
   return ''
+}
+
+/**
+ * Safely extracts a localized string[] from a Record<string, string[]> or plain string[].
+ * Falls back across preferredLang -> az -> en -> ru -> first non-empty array -> []
+ */
+export function getLocalizedStringList(
+  value: Record<string, string[]> | string[] | undefined | null,
+  preferredLang: string = 'az'
+): string[] {
+  if (!value) return []
+  if (Array.isArray(value)) {
+    return value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)
+  }
+
+  const map = value as Record<string, string[] | undefined>
+  const clean = (arr?: string[]) =>
+    Array.isArray(arr)
+      ? arr.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)
+      : []
+
+  const langKey = preferredLang.toLowerCase()
+  const preferred = clean(map[langKey])
+  if (preferred.length > 0) return preferred
+
+  const az = clean(map.az)
+  if (az.length > 0) return az
+
+  const en = clean(map.en)
+  if (en.length > 0) return en
+
+  const ru = clean(map.ru)
+  if (ru.length > 0) return ru
+
+  for (const entry of Object.values(map)) {
+    const cleaned = clean(entry)
+    if (cleaned.length > 0) return cleaned
+  }
+  return []
 }
 
 /**

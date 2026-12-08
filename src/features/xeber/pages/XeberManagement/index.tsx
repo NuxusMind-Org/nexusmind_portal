@@ -29,7 +29,7 @@ import {
   isTitleValid,
   type MultilingualContent
 } from '../../../../utils/multilingual'
-import { resolveMediaUrl } from '../../../../utils/mediaUrl'
+import { getPrimaryMediaUrl, resolveMediaUrls } from '../../../../utils/mediaUrl'
 
 const getXeberStatusLabel = (status?: string) => {
   switch (status) {
@@ -65,7 +65,7 @@ export default function XeberManagement() {
   const [shortDescription, setShortDescription] = useState<TitleDto>(createEmptyTitleDto())
   const [introText, setIntroText] = useState<TitleDto>(createEmptyTitleDto())
   const [category, setCategory] = useState('')
-  const [imageUrl, setImageUrl] = useState('')
+  const [imageUrls, setImageUrls] = useState<string[]>([])
   const [existingImages, setExistingImages] = useState<ImageResponseDto[]>([])
   const [deletedImageIds, setDeletedImageIds] = useState<number[]>([])
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
@@ -118,7 +118,7 @@ export default function XeberManagement() {
     setShortDescription(createEmptyTitleDto())
     setIntroText(createEmptyTitleDto())
     setCategory('Ümumi')
-    setImageUrl('')
+    setImageUrls([])
     setExistingImages([])
     setDeletedImageIds([])
     setPendingFiles([])
@@ -152,7 +152,7 @@ export default function XeberManagement() {
     setShortDescription(normalizeTitleDto(item.shortDescription))
     setIntroText(normalizeTitleDto(item.introText))
     setCategory(item.category || 'Ümumi')
-    setImageUrl(item.imageUrl || '')
+    setImageUrls(resolveMediaUrls(item.imageUrl))
     setExistingImages([])
     setDeletedImageIds([])
     setPendingFiles([])
@@ -225,7 +225,7 @@ export default function XeberManagement() {
       sections: sectionsPayload,
       quote: quote.trim() || undefined,
       quoteAuthor: quoteAuthor.trim() || undefined,
-      imageUrl: imageUrl.trim() || undefined,
+      imageUrl: imageUrls.length > 0 ? imageUrls : undefined,
       category: category.trim() || 'Ümumi',
       readTimeMinutes: Number(readTimeMinutes) || 5,
       status: status,
@@ -255,10 +255,14 @@ export default function XeberManagement() {
             deletedImageIds,
             pendingFiles,
           })
-          const primaryImageUrl = syncedImages[0]?.url
-          if (primaryImageUrl !== (payload.imageUrl || undefined)) {
+          const syncedUrls = syncedImages.map((img) => img.url).filter(Boolean)
+          const prevUrls = payload.imageUrl ?? []
+          const urlsChanged =
+            syncedUrls.length !== prevUrls.length ||
+            syncedUrls.some((url, idx) => url !== prevUrls[idx])
+          if (urlsChanged) {
             await contentService
-              .updateXeber(ownerId, { ...payload, imageUrl: primaryImageUrl || '' })
+              .updateXeber(ownerId, { ...payload, imageUrl: syncedUrls })
               .catch(() => null)
           }
         } catch (imgErr) {
@@ -418,7 +422,7 @@ export default function XeberManagement() {
         /* LIVE NEWS FEED VIEW */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredItems.map((item) => {
-            const displayImg = resolveMediaUrl(item.imageUrl)
+            const displayImg = getPrimaryMediaUrl(item.imageUrl)
             return (
               <div
                 key={item.id}
@@ -621,10 +625,10 @@ export default function XeberManagement() {
             {/* Modal Body */}
             <div className="p-6 overflow-y-auto space-y-6">
               {/* Cover Image */}
-              {resolveMediaUrl(viewingItem.imageUrl) && (
+              {getPrimaryMediaUrl(viewingItem.imageUrl) && (
                 <div className="w-full h-72 rounded-xl overflow-hidden bg-[#0d0e17] border border-[#222437]">
                   <img
-                    src={resolveMediaUrl(viewingItem.imageUrl)}
+                    src={getPrimaryMediaUrl(viewingItem.imageUrl)}
                     alt={getLocalizedTitle(viewingItem.title)}
                     className="w-full h-full object-cover"
                   />
